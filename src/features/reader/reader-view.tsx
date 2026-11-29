@@ -369,20 +369,25 @@ export function ReaderView({ mangaId, chapterId }: ReaderViewProps) {
     };
   }, []);
 
-  // Refetch ảnh lỗi — GIỚI HẠN 2 lần/chương: mỗi refetch tạo presigned URL
-  // mới (PageImage reset attempt) → object thật sự hỏng sẽ lặp vô hạn.
+  // Refetch ảnh lỗi — GIỚI HẠN 2 lần tự động/chương: mỗi refetch tạo
+  // presigned URL mới (PageImage reset attempt) → object thật sự hỏng sẽ
+  // lặp vô hạn. Manual retry (nút "Lấy URL mới") luôn được phép.
   const refreshBudgetRef = useRef({ chapterId: "", count: 0 });
-  const onSourceError = useCallback(() => {
-    const budget = refreshBudgetRef.current;
-    if (budget.chapterId !== chapterId) {
-      refreshBudgetRef.current = { chapterId, count: 1 };
+  const onSourceError = useCallback(
+    (manual?: boolean) => {
+      const budget = refreshBudgetRef.current;
+      if (budget.chapterId !== chapterId) {
+        refreshBudgetRef.current = { chapterId, count: manual ? 0 : 1 };
+        refresh(chapterId);
+        return true;
+      }
+      if (!manual && budget.count >= 2) return false;
+      refreshBudgetRef.current = { chapterId, count: manual ? budget.count : budget.count + 1 };
       refresh(chapterId);
-      return;
-    }
-    if (budget.count >= 2) return;
-    refreshBudgetRef.current = { chapterId, count: budget.count + 1 };
-    refresh(chapterId);
-  }, [refresh, chapterId]);
+      return true;
+    },
+    [refresh, chapterId]
+  );
 
   // ---------- Render ----------
 

@@ -8,8 +8,12 @@ KHÔNG dùng cho production.
 ```bash
 cd mini-services/s3-storage
 bun install
-bun run dev        # bun --hot index.ts — port 9000
+bun run dev        # bun index.ts — port 9000
 ```
+
+> KHÔNG dùng `bun --hot` cho service này: s3rver giữ port bằng internals riêng,
+> khi hot-reload module process cũ không nhả port kịp → service chết ngầm
+> (đã tái hiện khi sửa file index.ts trong lúc dev).
 
 ## Cung cấp
 

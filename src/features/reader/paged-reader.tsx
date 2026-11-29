@@ -14,7 +14,7 @@ interface PagedReaderProps {
   preloadCount: number;
   current: number; // 1-based
   onChangePage: (page: number) => void;
-  onSourceError: () => void;
+  onSourceError: (manual?: boolean) => boolean;
   onRequestNextChapter: () => void;
   /** Bam vung giua (mobile/PC) de hien/an thanh cong cu. */
   onToggleToolbar?: () => void;

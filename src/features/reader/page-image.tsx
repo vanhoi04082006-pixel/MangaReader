@@ -10,8 +10,9 @@ interface PageImageProps {
   alt: string;
   fit: "width" | "height" | "original";
   eager?: boolean;
-  /** Goi khi anh loi — component se de nguon moi tu query refetch */
-  onSourceError?: () => void;
+  /** Gọi khi ảnh lỗi — trả về TRUE nếu sẽ có nguồn mới (refetch);
+   *  trả về FALSE thì component hiển thị luôn trạng thái lỗi. */
+  onSourceError?: (manual?: boolean) => boolean;
   className?: string;
 }
 
@@ -37,7 +38,8 @@ export function PageImage({ src, alt, fit, eager, onSourceError, className }: Pa
     // Thu lay nguon moi 1 lan (URL het han) — refetch query
     if (attempt < 1 && onSourceError) {
       setAttempt((a) => a + 1);
-      onSourceError();
+      const refreshed = onSourceError(false);
+      if (!refreshed) setStatus("error"); // không thể refetch — hiện lỗi luôn
       return;
     }
     setStatus("error");
@@ -62,7 +64,8 @@ export function PageImage({ src, alt, fit, eager, onSourceError, className }: Pa
           onClick={() => {
             setAttempt(0);
             setStatus("loading");
-            onSourceError?.();
+            const refreshed = onSourceError?.(true) ?? false;
+            if (!refreshed) setStatus("error");
           }}
         >
           <RotateCcw className="h-4 w-4" />

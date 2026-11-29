@@ -12,7 +12,7 @@ interface VerticalReaderProps {
   gap: number;
   initialPage: number;
   onCurrentPageChange: (page: number, scrollFraction: number) => void;
-  onSourceError: () => void;
+  onSourceError: (manual?: boolean) => boolean;
   onFinished: () => void;
   onNextChapter?: () => void;
   /** Chạm vùng giữa (không kéo) để bật/tắt thanh công cụ. */
