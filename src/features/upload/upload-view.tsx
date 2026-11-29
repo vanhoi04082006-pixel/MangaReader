@@ -33,17 +33,17 @@ export function UploadView() {
       </div>
 
       <Tabs defaultValue={defaultTab} className="gap-5">
-        <TabsList className="h-auto w-full gap-1 rounded-xl bg-muted/60 p-1 sm:w-fit">
+        <TabsList className="h-auto w-full flex-nowrap gap-1 overflow-x-auto rounded-xl bg-muted/60 p-1 sm:w-fit">
           <TabsTrigger
             value="batch"
-            className="gap-2 rounded-lg px-3 py-2 text-xs font-semibold data-[state=active]:bg-background data-[state=active]:shadow-sm sm:text-sm"
+            className="shrink-0 gap-2 rounded-lg px-3 py-2 text-xs font-semibold data-[state=active]:bg-background data-[state=active]:shadow-sm sm:text-sm"
           >
             <FolderTree className="h-4 w-4" aria-hidden />
-            Nhập nhiều truyện từ thư mục
+            Nhập từ thư mục
           </TabsTrigger>
           <TabsTrigger
             value="single"
-            className="gap-2 rounded-lg px-3 py-2 text-xs font-semibold data-[state=active]:bg-background data-[state=active]:shadow-sm sm:text-sm"
+            className="shrink-0 gap-2 rounded-lg px-3 py-2 text-xs font-semibold data-[state=active]:bg-background data-[state=active]:shadow-sm sm:text-sm"
           >
             <Images className="h-4 w-4" aria-hidden />
             Upload từng chương
