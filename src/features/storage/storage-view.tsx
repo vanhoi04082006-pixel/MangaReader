@@ -468,7 +468,7 @@ export function StorageView() {
               <p className="rounded-xl border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
                 Chưa có file nào.
               </p>
-n            ) : (
+            ) : (
               <ul className="divide-y rounded-xl border bg-card">
                 {data.largestFiles.map((f) => (
                   <li key={f.objectKey} className="flex items-center gap-3 px-4 py-3">
