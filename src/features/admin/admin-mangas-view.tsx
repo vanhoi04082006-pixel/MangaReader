@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Check, ChevronRight, Search, SlidersHorizontal, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -75,6 +75,13 @@ export function AdminMangasView() {
   const { data, isLoading, isError, error, refetch } = useMangas(filters);
   const { data: genresData } = useGenres();
   const deleteManga = useDeleteManga();
+
+  // Kẹp trang khi tổng số trang giảm (VD: xóa truyện cuối của trang cuối) —
+  // tránh trang trống hiển thị nhầm empty state trong khi vẫn còn dữ liệu
+  const totalPages = data?.totalPages ?? 1;
+  useEffect(() => {
+    if (page > totalPages) setPage(Math.max(1, totalPages));
+  }, [totalPages, page]);
 
   const activeFilterCount =
     (search.trim() ? 1 : 0) + genres.length + (status !== "all" ? 1 : 0);
@@ -222,19 +229,31 @@ export function AdminMangasView() {
       {activeFilterCount > 0 && (
         <div className="flex flex-wrap items-center gap-1.5" aria-label="Bộ lọc đang áp dụng">
           {search.trim() ? (
-            <FilterChip label={`Từ khóa: "${search.trim()}"`} onRemove={() => setSearch("")} />
+            <FilterChip
+              label={`Từ khóa: "${search.trim()}"`}
+              onRemove={() => {
+                setSearch("");
+                setPage(1);
+              }}
+            />
           ) : null}
           {genres.map((g) => (
             <FilterChip
               key={g}
               label={`Thể loại: ${g}`}
-              onRemove={() => setGenres(genres.filter((x) => x !== g))}
+              onRemove={() => {
+                setGenres(genres.filter((x) => x !== g));
+                setPage(1);
+              }}
             />
           ))}
           {status !== "all" ? (
             <FilterChip
               label={`Trạng thái: ${STATUS_OPTIONS.find((o) => o.value === status)?.label ?? status}`}
-              onRemove={() => setStatus("all")}
+              onRemove={() => {
+                setStatus("all");
+                setPage(1);
+              }}
             />
           ) : null}
           <Button
@@ -333,8 +352,12 @@ export function AdminMangasView() {
                 {data.items.map((m) => (
                   <tr
                     key={m.id}
-                    className="cursor-pointer transition-colors hover:bg-accent/30"
+                    className="cursor-pointer transition-colors hover:bg-accent/30 focus-visible:bg-accent/30 focus-visible:outline-none"
+                    tabIndex={0}
                     onClick={() => navigate(`/admin/mangas/${m.id}`)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") navigate(`/admin/mangas/${m.id}`);
+                    }}
                   >
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-3">

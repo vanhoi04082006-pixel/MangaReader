@@ -22,6 +22,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useCreateManga, useUpdateManga, useGenres, toastMutationError } from "@/hooks/queries";
+import { navigate } from "@/lib/client/hash-router";
 import { uploadCoverToR2 } from "@/features/upload/cover-upload";
 import { MANGA_STATUSES, type MangaStatus } from "@/schemas";
 import type { MangaDetailDto } from "@/types";
@@ -49,6 +50,7 @@ interface MangaFormDialogProps {
 export function MangaFormDialog({
   open,
   onOpenChange,
+  goToUploadAfterCreate,
   editing = null,
   onCreated,
 }: MangaFormDialogProps) {
@@ -157,6 +159,9 @@ export function MangaFormDialog({
         }
         toast.success("Đã thêm truyện mới.");
         onCreated?.(created.id);
+        if (goToUploadAfterCreate) {
+          navigate(`/admin/upload?manga=${created.id}`);
+        }
       }
       onOpenChange(false);
     } catch (err) {

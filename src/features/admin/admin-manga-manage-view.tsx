@@ -146,15 +146,24 @@ export function AdminMangaManageView({ mangaId }: { mangaId: string }) {
                 <p className="mt-1 text-sm text-muted-foreground">{manga.alternativeTitles}</p>
               )}
               {manga.sourceUrl && (
-                <a
-                  href={manga.sourceUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="mt-1 inline-flex max-w-full items-center gap-1 truncate text-xs text-primary hover:underline"
-                >
-                  <ExternalLink className="h-3 w-3 shrink-0" aria-hidden />
-                  <span className="truncate">Nguồn: {manga.sourceUrl}</span>
-                </a>
+                /^https?:\/\//i.test(manga.sourceUrl) ? (
+                  <a
+                    href={manga.sourceUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-1 inline-flex max-w-full items-center gap-1 truncate text-xs text-primary hover:underline"
+                  >
+                    <ExternalLink className="h-3 w-3 shrink-0" aria-hidden />
+                    <span className="truncate">Nguồn: {manga.sourceUrl}</span>
+                  </a>
+                ) : (
+                  // Không phải http(s) — hiển thị dạng text thuần (chống
+                  // javascript: scheme từ metadata ZIP)
+                  <span className="mt-1 flex max-w-full items-center gap-1 text-xs text-muted-foreground">
+                    <ExternalLink className="h-3 w-3 shrink-0" aria-hidden />
+                    <span className="truncate">Nguồn: {manga.sourceUrl}</span>
+                  </span>
+                )
               )}
             </div>
 

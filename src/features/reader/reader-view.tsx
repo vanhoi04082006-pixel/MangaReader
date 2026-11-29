@@ -1,11 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertTriangle,
   BookOpen,
   ChevronRight,
+  Maximize2,
+  Minimize2,
   Settings2,
   SkipBack,
   SkipForward,
@@ -55,9 +57,18 @@ export function ReaderView({ mangaId, chapterId }: ReaderViewProps) {
   const [finished, setFinished] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageDraft, setPageDraft] = useState("1");
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [canFullscreen, setCanFullscreen] = useState(false);
 
   const pageInputRef = useRef<HTMLInputElement>(null);
-  const lastSavedRef = useRef<{ page: number; fraction: number } | null>(null);
+  const lastSavedRef = useRef<{ chapterId: string; page: number; fraction: number } | null>(null);
+  /** Tiến độ mới nhất đang xem — LUÔN kèm chapter binding phát sinh sự kiện. */
+  const pendingRef = useRef<{
+    mangaId: string;
+    chapterId: string;
+    page: number;
+    fraction: number;
+  } | null>(null);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const queryPage = parseInt(route.query.get("page") ?? "", 10);
@@ -81,50 +92,85 @@ export function ReaderView({ mangaId, chapterId }: ReaderViewProps) {
   }
 
   // ---------- Save progress (throttle 3.5s) ----------
-  // Giữ callback ỔN ĐỊNH; ref cho doSave để timer không bị clear nhầm.
+  // pendingRef LUÔN kèm chapter binding của sự kiện — chống lưu chéo tiến độ
+  // giữa 2 chương khi chuyển nhanh (bug P0 đã sửa).
   const saveMutate = saveProgress.mutate;
-  const doSaveRef = useRef<((page: number, fraction: number) => void) | null>(null);
+
+  /** Ghi ?page= vào URL (replaceState) — F5/đăng nhập lại khôi phục đúng vị trí mới nhất. */
+  const syncRoutePage = useCallback((page: number) => {
+    if (typeof window === "undefined") return;
+    const raw = window.location.hash.replace(/^#/, "") || "/";
+    const [path, queryString] = raw.split("?");
+    const next = new URLSearchParams(queryString ?? "");
+    const target = String(page);
+    if ((next.get("page") ?? "") === target) return;
+    next.set("page", target);
+    const qs = next.toString();
+    window.history.replaceState(null, "", `#${path}${qs ? `?${qs}` : ""}`);
+  }, []);
 
   const doSave = useCallback(
-    (page: number, fraction: number) => {
-      if (!payload) return;
-      lastSavedRef.current = { page, fraction };
+    (p: { mangaId: string; chapterId: string; page: number; fraction: number }) => {
+      lastSavedRef.current = { chapterId: p.chapterId, page: p.page, fraction: p.fraction };
       saveMutate({
-        mangaId,
-        chapterId,
-        pageNumber: page,
-        scrollPosition: fraction,
+        mangaId: p.mangaId,
+        chapterId: p.chapterId,
+        pageNumber: p.page,
+        scrollPosition: p.fraction,
       });
+      syncRoutePage(p.page);
     },
-    [payload, mangaId, chapterId, saveMutate]
+    [saveMutate, syncRoutePage]
   );
+
+  // Binding hiện tại — cập nhật qua effect (không ghi ref trong render);
+  // prop chapterId đổi TRƯỚC khi payload mới về nên binding luôn đúng khi
+  // child report trang.
+  const bindingRef = useRef({ mangaId, chapterId });
   useEffect(() => {
-    doSaveRef.current = doSave;
-  }, [doSave]);
+    bindingRef.current = { mangaId, chapterId };
+  }, [mangaId, chapterId]);
 
   const onPageChange = useCallback(
     (page: number, fraction: number) => {
       setCurrentPage(page);
+      const binding = bindingRef.current;
       const last = lastSavedRef.current;
-      if (last && last.page === page && Math.abs(last.fraction - fraction) < 0.01) return;
+      if (
+        last &&
+        last.chapterId === binding.chapterId &&
+        last.page === page &&
+        Math.abs(last.fraction - fraction) < 0.01
+      ) {
+        return;
+      }
+      pendingRef.current = {
+        mangaId: binding.mangaId,
+        chapterId: binding.chapterId,
+        page,
+        fraction,
+      };
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
       saveTimerRef.current = setTimeout(() => {
-        if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-        doSaveRef.current?.(page, fraction);
+        saveTimerRef.current = null;
+        const p = pendingRef.current;
+        if (p) doSave(p);
       }, 3500);
     },
-    []
+    [doSave]
   );
 
-  // Lưu ngay khi rời reader / ẩn tab / chuyển chương
+  // Lưu NGAY vị trí mới nhất đang xem (không phải vị trí đã lưu cuối cùng)
+  const flush = useCallback(() => {
+    if (saveTimerRef.current) {
+      clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+      const p = pendingRef.current;
+      if (p) doSave(p);
+    }
+  }, [doSave]);
+
   useEffect(() => {
-    const flush = () => {
-      if (saveTimerRef.current) {
-        clearTimeout(saveTimerRef.current);
-        const last = lastSavedRef.current;
-        if (last) doSaveRef.current?.(last.page, last.fraction);
-      }
-    };
     const onHide = () => {
       if (document.visibilityState === "hidden") flush();
     };
@@ -137,7 +183,17 @@ export function ReaderView({ mangaId, chapterId }: ReaderViewProps) {
       window.removeEventListener("beforeunload", flush);
       document.removeEventListener("visibilitychange", onHide);
     };
-  }, []);
+  }, [flush]);
+
+  // Chuyển chương: flush NGAY tiến độ chương cũ (pending vẫn mang chapterId cũ,
+  // không bao giờ ghi số trang của chương cũ vào chương mới)
+  const prevChapterRef = useRef(chapterId);
+  useEffect(() => {
+    if (prevChapterRef.current !== chapterId) {
+      prevChapterRef.current = chapterId;
+      flush();
+    }
+  }, [chapterId, flush]);
 
   // ---------- Điều hướng ----------
   const goToChapter = useCallback(
@@ -209,7 +265,31 @@ export function ReaderView({ mangaId, chapterId }: ReaderViewProps) {
     if (payload?.nextChapter) goToChapter(payload.nextChapter.id);
   }, [payload, goToChapter]);
 
-  const exitReader = useCallback(() => goBack(), []);
+  const exitReader = useCallback(() => {
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+    goBack();
+  }, []);
+
+  // ---------- Fullscreen ----------
+  useEffect(() => {
+    setCanFullscreen(
+      Boolean(document.fullscreenEnabled && document.documentElement.requestFullscreen)
+    );
+    const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener("fullscreenchange", onFsChange);
+    return () => {
+      document.removeEventListener("fullscreenchange", onFsChange);
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+    };
+  }, []);
+
+  const toggleFullscreen = useCallback(() => {
+    if (document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => {});
+    } else {
+      void document.documentElement.requestFullscreen().catch(() => {});
+    }
+  }, []);
 
   // ---------- Keyboard ----------
   useEffect(() => {
@@ -231,6 +311,13 @@ export function ReaderView({ mangaId, chapterId }: ReaderViewProps) {
         case "Escape":
           if (settingsOpen) setSettingsOpen(false);
           else exitReader();
+          break;
+        case "f":
+        case "F":
+          if (canFullscreen) {
+            e.preventDefault();
+            toggleFullscreen();
+          }
           break;
         case "ArrowLeft":
           if (settings.mode === "paged" && payload) {
@@ -257,7 +344,17 @@ export function ReaderView({ mangaId, chapterId }: ReaderViewProps) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [settings.mode, settings.direction, settingsOpen, payload, exitReader, goToPage, currentPage]);
+  }, [
+    settings.mode,
+    settings.direction,
+    settingsOpen,
+    payload,
+    exitReader,
+    goToPage,
+    currentPage,
+    canFullscreen,
+    toggleFullscreen,
+  ]);
 
   // Chặn scroll body
   useEffect(() => {
@@ -268,7 +365,18 @@ export function ReaderView({ mangaId, chapterId }: ReaderViewProps) {
     };
   }, []);
 
+  // Refetch ảnh lỗi — GIỚI HẠN 2 lần/chương: mỗi refetch tạo presigned URL
+  // mới (PageImage reset attempt) → object thật sự hỏng sẽ lặp vô hạn.
+  const refreshBudgetRef = useRef({ chapterId: "", count: 0 });
   const onSourceError = useCallback(() => {
+    const budget = refreshBudgetRef.current;
+    if (budget.chapterId !== chapterId) {
+      refreshBudgetRef.current = { chapterId, count: 1 };
+      refresh(chapterId);
+      return;
+    }
+    if (budget.count >= 2) return;
+    refreshBudgetRef.current = { chapterId, count: budget.count + 1 };
     refresh(chapterId);
   }, [refresh, chapterId]);
 
@@ -399,6 +507,22 @@ export function ReaderView({ mangaId, chapterId }: ReaderViewProps) {
               </ChapterPicker>
 
               <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1">
+                {canFullscreen && (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-10 w-10 text-foreground/85 sm:h-9 sm:w-9"
+                    onClick={toggleFullscreen}
+                    aria-label={isFullscreen ? "Thoát toàn màn hình" : "Vào toàn màn hình"}
+                    title={isFullscreen ? "Thoát toàn màn hình (F)" : "Toàn màn hình (F)"}
+                  >
+                    {isFullscreen ? (
+                      <Minimize2 className="h-4.5 w-4.5" aria-hidden />
+                    ) : (
+                      <Maximize2 className="h-4.5 w-4.5" aria-hidden />
+                    )}
+                  </Button>
+                )}
                 <Button
                   variant="ghost"
                   size="icon"

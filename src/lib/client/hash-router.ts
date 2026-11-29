@@ -128,16 +128,8 @@ export function useRouteKey(): string {
   return useMemo(() => `${route.path}?${route.query.toString()}`, [route]);
 }
 
-/** Helper: lay gia tri so tu query */
+/** Helper: lay gia tri so tu query (luon >= 1 cho so trang) */
 export function queryInt(query: URLSearchParams, key: string, fallback: number): number {
   const v = parseInt(query.get(key) ?? "", 10);
-  return Number.isFinite(v) ? v : fallback;
-}
-
-/** Hook callback khi bam back — dung cho reader */
-export function useNavigationBlocker() {
-  return useCallback(() => {
-    if (window.history.length > 1) goBack();
-    else navigate("/");
-  }, []);
+  return Number.isFinite(v) && v >= 1 ? v : fallback;
 }

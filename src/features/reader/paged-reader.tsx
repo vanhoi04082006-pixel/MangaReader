@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageImage } from "@/features/reader/page-image";
@@ -36,9 +36,18 @@ export function PagedReader({
 }: PagedReaderProps) {
   const pageCount = payload.pages.length;
   const page = payload.pages[current - 1];
-  const isLast = current >= pageCount;
-  const atEnd = isLast;
   const touchStartRef = useRef<{ x: number; y: number; t: number } | null>(null);
+  // Panel "Hết chương" chỉ hiện khi người dùng bấm next TẠI trang cuối —
+  // đảm bảo ảnh của trang cuối luôn được hiển thị trước khi kết thúc.
+  const [endPanel, setEndPanel] = useState(false);
+
+  // Reset panel khi đổi chương hoặc trang đổi từ bên ngoài (slider, nhập số)
+  useEffect(() => {
+    setEndPanel(false);
+  }, [payload.chapter.id, current]);
+
+  // Lề cuối của mạch truyện theo chiều đọc (rtl: trang 1 là cuối)
+  const atStoryEdge = direction === "ltr" ? current >= pageCount : current <= 1;
 
   // Preload cac trang phia truoc
   useEffect(() => {
@@ -49,13 +58,28 @@ export function PagedReader({
   }, [current, pageCount, preloadCount, payload.pages]);
 
   const navPrev = useMemo(
-    () => (direction === "ltr" ? () => onChangePage(Math.max(1, current - 1)) : () => onChangePage(Math.min(pageCount, current + 1))),
+    () =>
+      direction === "ltr"
+        ? () => onChangePage(Math.max(1, current - 1))
+        : () => onChangePage(Math.min(pageCount, current + 1)),
     [direction, current, pageCount, onChangePage]
   );
   const navNext = useMemo(
-    () => (direction === "ltr" ? () => onChangePage(Math.min(pageCount, current + 1)) : () => onChangePage(Math.max(1, current - 1))),
+    () =>
+      direction === "ltr"
+        ? () => onChangePage(Math.min(pageCount, current + 1))
+        : () => onChangePage(Math.max(1, current - 1)),
     [direction, current, pageCount, onChangePage]
   );
+
+  /** Tiến mạch truyện: tại trang cuối → hiện panel "Hết chương". */
+  const advance = () => {
+    if (atStoryEdge && payload.nextChapter) {
+      setEndPanel(true);
+      return;
+    }
+    navNext();
+  };
 
   // Vung bam: 32% trai/phai de doi trang, GIUA hien/an thanh cong cu
   const onZoneClick = (e: React.MouseEvent) => {
@@ -66,9 +90,9 @@ export function PagedReader({
     const rightZone = rect.width * 0.68;
     if (x < leftZone) {
       if (direction === "ltr") navPrev();
-      else navNext();
+      else advance();
     } else if (x > rightZone) {
-      if (direction === "ltr") navNext();
+      if (direction === "ltr") advance();
       else navPrev();
     } else {
       // Vung giua: hien/an thanh cong cu (tuong tu nút quyển sách)
@@ -98,14 +122,14 @@ export function PagedReader({
     // ltr: vuot sang trai = trang truoc; rtl nguoc lai
     if (direction === "ltr") {
       if (swipeRight) navPrev();
-      else navNext();
+      else advance();
     } else {
-      if (swipeRight) navNext();
+      if (swipeRight) advance();
       else navPrev();
     }
   };
 
-  if (atEnd && payload.nextChapter) {
+  if (endPanel && payload.nextChapter) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-4 px-6 text-center">
         <img
@@ -121,7 +145,7 @@ export function PagedReader({
           </p>
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" onClick={() => onChangePage(Math.max(1, current - 1))} className="gap-2">
+          <Button variant="outline" onClick={() => setEndPanel(false)} className="gap-2">
             <ChevronLeft className="h-4 w-4" />
             Trang trước
           </Button>
@@ -175,7 +199,7 @@ export function PagedReader({
         className="group absolute inset-y-0 right-0 hidden w-20 items-center justify-end pr-3 md:flex"
         onClick={(e) => {
           e.stopPropagation();
-          if (direction === "ltr") navNext();
+          if (direction === "ltr") advance();
           else navPrev();
         }}
         aria-label={direction === "ltr" ? "Trang sau" : "Trang trước"}

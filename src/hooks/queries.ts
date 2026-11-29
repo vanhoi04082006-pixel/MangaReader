@@ -286,9 +286,17 @@ export function useClearPages() {
 }
 
 export function useSaveProgress() {
+  const inv = useInvalidators();
   return useMutation({
     mutationFn: (input: ProgressInput) => api.put<{ saved: boolean }>("/api/progress", input),
-    // im lặng — progress luu ngam
+    // im lặng khi lỗi — progress lưu ngầm; nhưng SAU khi lưu thì làm mới các
+    // query liên quan để "Tiếp tục đọc" / "Đã đọc" không bị stale 30-60s
+    onSuccess: (_data, vars) => {
+      inv.invalidateDashboard();
+      inv.invalidateHistory(); // bao gồm read-marks prefix ["history", "read-marks", …]
+      inv.invalidateMangas();
+      inv.invalidateManga(vars.mangaId);
+    },
   });
 }
 

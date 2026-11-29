@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { BookOpen, Play, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -39,6 +39,13 @@ export function HistoryView() {
 
   const setPage = (p: number) =>
     navigate(`/history${updateRouteQuery(route.query, { page: String(p) })}`, { replace: true });
+
+  // Kẹp trang khi tổng số trang giảm (xóa mục cuối của trang cuối) — tránh
+  // rơi vào trang trống hiển thị nhầm empty state "Chưa có lịch sử đọc"
+  const totalPages = data?.totalPages ?? 1;
+  useEffect(() => {
+    if (page > totalPages) setPage(Math.max(1, totalPages));
+  }, [totalPages, page]);
 
   // Nhóm item theo mốc thời gian (giữ thứ tự mới nhất trước)
   const groups = useMemo(() => {

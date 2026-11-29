@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useTheme } from "next-themes";
 import { motion } from "framer-motion";
 import {
@@ -71,6 +71,9 @@ function AdminNavList({ onNavigate }: { onNavigate?: () => void }) {
   const route = useHashRoute();
   const pathname = route.path;
   const logout = useAuthStore((s) => s.logout);
+  // layoutId duy nhất mỗi instance — sidebar desktop + drawer mobile cùng mount
+  // đồng thời (drawer portaled) sẽ gây glitch animation nếu trùng layoutId
+  const activeLayoutId = useId();
 
   return (
     <div className="flex h-full flex-col">
@@ -98,7 +101,7 @@ function AdminNavList({ onNavigate }: { onNavigate?: () => void }) {
                   >
                     {active && (
                       <motion.span
-                        layoutId="admin-sidebar-active"
+                        layoutId={activeLayoutId}
                         className="absolute inset-0 rounded-lg bg-accent"
                         transition={{ type: "spring", stiffness: 400, damping: 32 }}
                       />

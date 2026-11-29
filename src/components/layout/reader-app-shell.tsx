@@ -51,6 +51,14 @@ function GlobalSearch() {
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
+  // Dọn timer khi unmount — tránh debounce "ma" tự navigate sau khi đã rời
+  // shell (VD: đang ở reader mà timer cũ vẫn bắn chuyển hướng /library).
+  useEffect(() => {
+    return () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+    };
+  }, []);
+
   const routeQueryRef = useRef(route.query);
   useEffect(() => {
     routeQueryRef.current = route.query;

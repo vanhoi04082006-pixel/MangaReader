@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   BookOpen,
@@ -90,6 +90,19 @@ export function MangaDetailView({ mangaId }: { mangaId: string }) {
     chapterPage,
     50
   );
+
+  // Reset trạng thái danh sách chương khi đổi truyện (hash-edit giữa 2 truyện
+  // không remount view — giữ bộ lọc/từ khóa cũ sẽ gây hiểu nhầm)
+  useEffect(() => {
+    setChapterPage(1);
+    setChapterSearch("");
+  }, [mangaId]);
+
+  // Kẹp trang khi tổng số trang giảm (xóa chương ở trang cuối)
+  const chapterTotalPages = chaptersData?.totalPages ?? 1;
+  useEffect(() => {
+    if (chapterPage > chapterTotalPages) setChapterPage(Math.max(1, chapterTotalPages));
+  }, [chapterTotalPages, chapterPage]);
 
   const toggleFavorite = useToggleFavorite();
   const readChapterIds = useReadChapterIds(mangaId);

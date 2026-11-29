@@ -160,6 +160,8 @@ function uniqueViolation(): Response {
 
 const server = Bun.serve({
   port: PORT,
+  // Chỉ lắng nghe loopback — service dev nội bộ, không expose ra ngoài
+  hostname: "127.0.0.1",
   async fetch(req: Request): Promise<Response> {
     const url = new URL(req.url);
     const path = url.pathname;

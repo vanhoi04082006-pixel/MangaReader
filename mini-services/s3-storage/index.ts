@@ -17,7 +17,8 @@ mkdirSync(DIRECTORY, { recursive: true });
 
 const server = new S3rver({
   port: PORT,
-  address: "0.0.0.0",
+  // Chỉ lắng nghe loopback — service dev nội bộ, không expose ra ngoài
+  address: "127.0.0.1",
   directory: DIRECTORY,
   resetOnClose: false,
   configureBuckets: [
