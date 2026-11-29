@@ -172,7 +172,7 @@ Routes:
 ### Phase 9 — Cleanup & Handover
 - [x] Xóa file UI cũ không dùng (app-shell, header, dashboard-view cũ, settings-view cũ...).
 - [x] `docs/UI_UX_REBUILD_REPORT.md`.
-- [ ] Push branch `feat/ui-ux-2.0` + PR (không tự merge).
+- [x] Push branch `feat/ui-ux-2.0` + PR **#23** (không tự merge).
 
 ## 5. Ràng buộc an toàn (đọc lại trước khi code)
 
