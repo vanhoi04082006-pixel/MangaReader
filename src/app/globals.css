@@ -37,9 +37,6 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
-  --color-brand: var(--brand);
-  --color-brand-soft: var(--brand-soft);
-  --color-neon: var(--neon);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -47,88 +44,84 @@
 }
 
 /* ============================================================
-   DESIGN TOKENS — TSUNDOKU (Personal Manga Reader)
-   Dark-first · Neon purple + magenta-pink (theo logo mascot mèo)
-   - brand:   #9b4de0 → #b565e8 (tím neon)
-   - neon:    #f04fc4 (hồng magenta)
-   - dark bg: #150c22 → #0d0716 (tím đen sâu)
+   MangaReader 2.0 DESIGN TOKENS — "Premium Manga Reader"
+   - Dark-first nhưng KHÔNG đen tuyệt đối (charcoal tím trung tính);
+     riêng reader được dùng nền đen tuyệt đối nếu người dùng chọn.
+   - Accent violet dùng có kiểm soát: active state, primary action,
+     progress — không glow tán xạ.
+   - Light mode cân bằng, contrast AA.
    ============================================================ */
 
 :root {
   --radius: 0.75rem;
-  --brand: oklch(0.58 0.22 305);
-  --brand-soft: oklch(0.86 0.07 310);
-  --neon: oklch(0.68 0.25 345);
 
-  --background: oklch(0.975 0.008 310);
-  --foreground: oklch(0.24 0.05 300);
-  --card: oklch(1 0.004 310);
-  --card-foreground: oklch(0.24 0.05 300);
-  --popover: oklch(1 0.004 310);
-  --popover-foreground: oklch(0.24 0.05 300);
-  --primary: oklch(0.56 0.22 305);
-  --primary-foreground: oklch(0.985 0.01 300);
-  --secondary: oklch(0.95 0.018 310);
-  --secondary-foreground: oklch(0.32 0.06 300);
-  --muted: oklch(0.95 0.016 310);
-  --muted-foreground: oklch(0.52 0.05 305);
-  --accent: oklch(0.93 0.03 310);
-  --accent-foreground: oklch(0.32 0.06 300);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.895 0.02 310);
-  --input: oklch(0.895 0.02 310);
-  --ring: oklch(0.56 0.22 305);
-  --chart-1: oklch(0.58 0.22 305);
-  --chart-2: oklch(0.68 0.25 345);
-  --chart-3: oklch(0.76 0.11 310);
-  --chart-4: oklch(0.85 0.09 350);
-  --chart-5: oklch(0.42 0.15 300);
-  --sidebar: oklch(0.965 0.012 310);
-  --sidebar-foreground: oklch(0.24 0.05 300);
-  --sidebar-primary: oklch(0.56 0.22 305);
-  --sidebar-primary-foreground: oklch(0.985 0.01 300);
-  --sidebar-accent: oklch(0.92 0.03 310);
-  --sidebar-accent-foreground: oklch(0.32 0.06 300);
-  --sidebar-border: oklch(0.895 0.02 310);
-  --sidebar-ring: oklch(0.56 0.22 305);
+  /* Light */
+  --background: oklch(0.983 0.005 295);
+  --foreground: oklch(0.25 0.03 295);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.25 0.03 295);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.25 0.03 295);
+  --primary: oklch(0.51 0.2 296);
+  --primary-foreground: oklch(0.985 0.005 295);
+  --secondary: oklch(0.955 0.01 295);
+  --secondary-foreground: oklch(0.33 0.04 295);
+  --muted: oklch(0.955 0.008 295);
+  --muted-foreground: oklch(0.51 0.025 295);
+  --accent: oklch(0.94 0.018 296);
+  --accent-foreground: oklch(0.3 0.04 296);
+  --destructive: oklch(0.55 0.22 27);
+  --border: oklch(0.905 0.012 295);
+  --input: oklch(0.905 0.012 295);
+  --ring: oklch(0.51 0.2 296);
+  --chart-1: oklch(0.51 0.2 296);
+  --chart-2: oklch(0.6 0.16 320);
+  --chart-3: oklch(0.65 0.14 260);
+  --chart-4: oklch(0.7 0.12 200);
+  --chart-5: oklch(0.45 0.15 150);
+  --sidebar: oklch(0.975 0.006 295);
+  --sidebar-foreground: oklch(0.25 0.03 295);
+  --sidebar-primary: oklch(0.51 0.2 296);
+  --sidebar-primary-foreground: oklch(0.985 0.005 295);
+  --sidebar-accent: oklch(0.935 0.016 296);
+  --sidebar-accent-foreground: oklch(0.3 0.04 296);
+  --sidebar-border: oklch(0.905 0.012 295);
+  --sidebar-ring: oklch(0.51 0.2 296);
 }
 
 .dark {
-  --brand: oklch(0.68 0.18 310);
-  --brand-soft: oklch(0.76 0.1 310);
-  --neon: oklch(0.71 0.25 345);
-
-  --background: oklch(0.19 0.05 300);
-  --foreground: oklch(0.92 0.02 310);
-  --card: oklch(0.23 0.055 300);
-  --card-foreground: oklch(0.92 0.02 310);
-  --popover: oklch(0.24 0.055 300);
-  --popover-foreground: oklch(0.92 0.02 310);
-  --primary: oklch(0.68 0.18 310);
-  --primary-foreground: oklch(0.98 0.015 300);
-  --secondary: oklch(0.28 0.06 300);
-  --secondary-foreground: oklch(0.88 0.03 310);
-  --muted: oklch(0.26 0.05 300);
-  --muted-foreground: oklch(0.68 0.06 310);
-  --accent: oklch(0.30 0.07 305);
-  --accent-foreground: oklch(0.92 0.02 310);
-  --destructive: oklch(0.62 0.22 25);
-  --border: oklch(0.32 0.06 300);
-  --input: oklch(0.32 0.06 300);
-  --ring: oklch(0.68 0.18 310);
-  --chart-1: oklch(0.68 0.18 310);
-  --chart-2: oklch(0.71 0.25 345);
-  --chart-3: oklch(0.76 0.11 310);
-  --chart-4: oklch(0.85 0.09 350);
-  --chart-5: oklch(0.45 0.13 300);
-  --sidebar: oklch(0.21 0.055 300);
-  --sidebar-foreground: oklch(0.92 0.02 310);
-  --sidebar-primary: oklch(0.68 0.18 310);
-  --sidebar-primary-foreground: oklch(0.98 0.015 300);
-  --sidebar-accent: oklch(0.28 0.06 302);
-  --sidebar-accent-foreground: oklch(0.92 0.02 310);
-  --sidebar-border: oklch(0.30 0.055 300);
-  --sidebar-ring: oklch(0.68 0.18 310);
+  /* Dark premium — charcoal tím, bậc surface tách rõ */
+  --background: oklch(0.16 0.016 295);
+  --foreground: oklch(0.93 0.012 295);
+  --card: oklch(0.2 0.018 295);
+  --card-foreground: oklch(0.93 0.012 295);
+  --popover: oklch(0.22 0.02 295);
+  --popover-foreground: oklch(0.93 0.012 295);
+  --primary: oklch(0.64 0.18 296);
+  --primary-foreground: oklch(0.16 0.02 296);
+  --secondary: oklch(0.26 0.02 295);
+  --secondary-foreground: oklch(0.9 0.012 295);
+  --muted: oklch(0.245 0.018 295);
+  --muted-foreground: oklch(0.69 0.02 295);
+  --accent: oklch(0.28 0.026 296);
+  --accent-foreground: oklch(0.93 0.012 295);
+  --destructive: oklch(0.63 0.21 27);
+  --border: oklch(0.3 0.022 295);
+  --input: oklch(0.3 0.022 295);
+  --ring: oklch(0.64 0.18 296);
+  --chart-1: oklch(0.64 0.18 296);
+  --chart-2: oklch(0.7 0.15 320);
+  --chart-3: oklch(0.68 0.13 260);
+  --chart-4: oklch(0.72 0.12 200);
+  --chart-5: oklch(0.6 0.14 150);
+  --sidebar: oklch(0.185 0.017 295);
+  --sidebar-foreground: oklch(0.93 0.012 295);
+  --sidebar-primary: oklch(0.64 0.18 296);
+  --sidebar-primary-foreground: oklch(0.16 0.02 296);
+  --sidebar-accent: oklch(0.27 0.024 296);
+  --sidebar-accent-foreground: oklch(0.93 0.012 295);
+  --sidebar-border: oklch(0.28 0.022 295);
+  --sidebar-ring: oklch(0.64 0.18 296);
 }
 
 @layer base {
@@ -137,22 +130,29 @@
   }
   html {
     scrollbar-color: var(--border) transparent;
+    /* Mượt khi cuộn trong các vùng scroll riêng (library rail, chapter list) */
+    scroll-behavior: smooth;
   }
   body {
     @apply bg-background text-foreground antialiased;
-    /* Nền highlight xám khi bấm giữ trên mobile — sạch, dùng hiệu ứng riêng */
     -webkit-tap-highlight-color: transparent;
+    text-rendering: optimizeLegibility;
   }
   ::selection {
     background: color-mix(in oklch, var(--primary) 35%, transparent);
   }
+  /* Focus states rõ ràng cho keyboard navigation (WCAG) */
+  :focus-visible {
+    outline: 2px solid color-mix(in oklch, var(--ring) 80%, transparent);
+    outline-offset: 2px;
+  }
 }
 
 @layer utilities {
-  /* Custom scrollbar cho danh sách dài */
+  /* ---- Scrollbar ---- */
   .scrollbar-thin {
     scrollbar-width: thin;
-    scrollbar-color: color-mix(in oklch, var(--muted-foreground) 40%, transparent) transparent;
+    scrollbar-color: color-mix(in oklch, var(--muted-foreground) 35%, transparent) transparent;
   }
   .scrollbar-thin::-webkit-scrollbar {
     width: 8px;
@@ -162,128 +162,57 @@
     background: transparent;
   }
   .scrollbar-thin::-webkit-scrollbar-thumb {
-    background: color-mix(in oklch, var(--muted-foreground) 35%, transparent);
+    background: color-mix(in oklch, var(--muted-foreground) 30%, transparent);
     border-radius: 8px;
   }
   .scrollbar-thin::-webkit-scrollbar-thumb:hover {
-    background: color-mix(in oklch, var(--muted-foreground) 55%, transparent);
+    background: color-mix(in oklch, var(--muted-foreground) 50%, transparent);
+  }
+  /* Rail cuộn ngang (Tiếp tục đọc, Khám phá): ẩn thanh cuộn trên mobile */
+  .scrollbar-none {
+    scrollbar-width: none;
+  }
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
   }
 
   .text-balance {
     text-wrap: balance;
   }
 
-  /* ---- Hiệu ứng neon TSUNDOKU ---- */
-
-  /* Glow neon cho nút/thẻ chính */
-  .glow-primary {
-    box-shadow:
-      0 0 0 1px color-mix(in oklch, var(--primary) 45%, transparent),
-      0 4px 24px -4px color-mix(in oklch, var(--primary) 55%, transparent),
-      0 0 42px -12px color-mix(in oklch, var(--primary) 40%, transparent);
-  }
-  .glow-primary:hover {
-    box-shadow:
-      0 0 0 1px color-mix(in oklch, var(--primary) 60%, transparent),
-      0 6px 32px -4px color-mix(in oklch, var(--primary) 70%, transparent),
-      0 0 60px -10px color-mix(in oklch, var(--primary) 55%, transparent);
-  }
-
-  /* Viền sáng cho card đang hover */
-  .card-glow {
-    transition: box-shadow 0.25s ease, border-color 0.25s ease, transform 0.25s ease;
-  }
-  .card-glow:hover {
-    border-color: color-mix(in oklch, var(--primary) 55%, transparent);
-    box-shadow: 0 8px 40px -12px color-mix(in oklch, var(--primary) 45%, transparent);
-  }
-
-  /* Chữ phát sáng (tiêu đề hero) */
-  .text-glow {
-    text-shadow:
-      0 0 18px color-mix(in oklch, var(--primary) 65%, transparent),
-      0 0 46px color-mix(in oklch, var(--primary) 30%, transparent);
-  }
-
-  /* ---- Mascot micro-interactions (khớp bộ sticker mèo đen) ---- */
-
-  /* Lơ lửng nhẹ — trang trí section (sweeping/tag mascot) */
-  .mascot-float {
-    animation: mascot-float 3.6s ease-in-out infinite;
-    will-change: transform;
-  }
-  @keyframes mascot-float {
-    0%, 100% { transform: translateY(0) rotate(-1deg); }
-    50% { transform: translateY(-7px) rotate(1.5deg); }
-  }
-
-  /* Nhún nhanh — trạng thái đang làm việc (scan mascot khi quét) */
-  .mascot-bob {
-    animation: mascot-bob 1.4s ease-in-out infinite;
-    will-change: transform;
-  }
-  @keyframes mascot-bob {
-    0%, 100% { transform: translateY(0) scale(1); }
-    50% { transform: translateY(-4px) scale(1.04); }
-  }
-
-  /* Phản hồi chạm cho nút (mobile: cảm giác "nhấn") */
+  /* ---- Motion ---- */
+  /* Phản hồi chạm cho phần tử tương tác (mobile) */
   .press-feedback {
     transition: transform 0.12s ease;
   }
   .press-feedback:active {
-    transform: scale(0.96);
+    transform: scale(0.97);
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .mascot-float,
-    .mascot-bob,
-    .press-feedback {
+    .press-feedback,
+    .page-fade {
       animation: none;
       transition: none;
     }
+    html {
+      scroll-behavior: auto;
+    }
   }
 
-  /* Nền aurora tím neon — dùng cho khu hero / shell */
-  .bg-aurora {
-    background:
-      radial-gradient(52rem 30rem at 8% -6%, color-mix(in oklch, var(--primary) 16%, transparent), transparent 60%),
-      radial-gradient(44rem 26rem at 98% 4%, color-mix(in oklch, var(--neon) 10%, transparent), transparent 55%),
-      radial-gradient(38rem 24rem at 50% 108%, color-mix(in oklch, var(--brand) 12%, transparent), transparent 60%),
-      var(--background);
-  }
-
-  /* Viền gradient tím→hồng */
-  .ring-gradient {
-    position: relative;
-  }
-  .ring-gradient::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    padding: 1px;
-    background: linear-gradient(135deg, color-mix(in oklch, var(--primary) 70%, transparent), color-mix(in oklch, var(--neon) 55%, transparent) 55%, transparent);
-    -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-    mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-    -webkit-mask-composite: xor;
-    mask-composite: exclude;
-    pointer-events: none;
-  }
-
-  /* Nền đọc truyện (reader) — tint tím theo brand */
+  /* ---- Reader ---- */
+  /* Nền đọc: tint theo theme, đen tuyệt đối khi chọn "Đen" */
   .reader-bg-dark {
-    background-color: oklch(0.21 0.03 300);
+    background-color: oklch(0.185 0.014 295);
   }
   .reader-bg-black {
-    background-color: oklch(0.12 0.015 300);
+    background-color: oklch(0.1 0.01 295);
   }
   .reader-bg-light {
-    background-color: oklch(0.96 0.006 310);
+    background-color: oklch(0.972 0.004 295);
   }
 
-  /* Chặn iOS tự phóng to khi focus ô nhập số (font < 16px) trên thiết bị cảm ứng.
-     Chỉ áp cho pointer thô (điện thoại/tablet), desktop giữ nguyên cỡ chữ. */
+  /* Chặn iOS tự phóng to khi focus ô nhập (font < 16px) trên thiết bị cảm ứng */
   @media (pointer: coarse) {
     .no-zoom-input,
     .no-zoom-input:focus {
@@ -301,14 +230,12 @@
     overscroll-behavior: contain;
   }
 
-  /* Hiệu ứng gradient cho cover */
-  .cover-shine {
-    background: linear-gradient(
-      145deg,
-      color-mix(in oklch, var(--primary) 14%, transparent),
-      color-mix(in oklch, var(--neon) 6%, transparent) 45%,
-      transparent 60%
-    );
+  /* Safe-area tiện dụng */
+  .pt-safe {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
   }
 
   /* Anim hoạt ảnh khi giảm chuyển động */
