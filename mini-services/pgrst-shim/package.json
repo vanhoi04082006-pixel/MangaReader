@@ -1,0 +1,9 @@
+{
+  "name": "mangareader-pgrst-shim",
+  "version": "1.0.0",
+  "private": true,
+  "description": "PostgREST-compatible shim backed by SQLite for MangaReader local dev (replaces Supabase REST in sandbox)",
+  "scripts": {
+    "dev": "bun --hot index.ts"
+  }
+}

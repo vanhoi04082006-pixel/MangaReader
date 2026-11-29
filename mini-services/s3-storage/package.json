@@ -1,0 +1,12 @@
+{
+  "name": "mangareader-s3-storage",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Local S3-compatible storage for MangaReader dev (replaces Cloudflare R2 in sandbox)",
+  "scripts": {
+    "dev": "bun --hot index.ts"
+  },
+  "dependencies": {
+    "s3rver": "^3.7.1"
+  }
+}
