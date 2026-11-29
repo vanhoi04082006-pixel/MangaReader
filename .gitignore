@@ -79,3 +79,6 @@ AGENTS.md
 mini-services/*/node_modules/
 mini-services/*/data/
 mini-services/*/package-lock.json
+
+# temp verification shots (không commit)
+.shots/
