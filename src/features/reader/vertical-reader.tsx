@@ -15,6 +15,8 @@ interface VerticalReaderProps {
   onSourceError: () => void;
   onFinished: () => void;
   onNextChapter?: () => void;
+  /** Chạm vùng giữa (không kéo) để bật/tắt thanh công cụ. */
+  onToggleToolbar?: () => void;
   finished: boolean;
 }
 
@@ -56,6 +58,7 @@ export function VerticalReader({
   onSourceError,
   onFinished,
   onNextChapter,
+  onToggleToolbar,
   finished,
 }: VerticalReaderProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -157,12 +160,56 @@ export function VerticalReader({
     onCurrentPageChange(idx + 1, fraction);
   }, [payload.chapter.id, payload.pages.length, metrics.width, offsets, initialPage, totalHeight, onCurrentPageChange]);
 
+  // ---------- Tap vùng giữa = toggle toolbar (phân biệt với kéo cuộn) ----------
+  // Mobile: touch di chuyển < 10px trong 500ms coi là tap. Desktop: mousedown
+  // → mouseup di chuyển < 5px. Vùng giữa: 20%-80% chiều ngang (không phải mép).
+  const tapStartRef = useRef<{ x: number; y: number; t: number } | null>(null);
+
+  const inCenterZone = (x: number, width: number): boolean =>
+    x >= width * 0.2 && x <= width * 0.8;
+
+  const onTouchStart = (e: React.TouchEvent) => {
+    const t = e.touches[0];
+    if (!t) return;
+    tapStartRef.current = { x: t.clientX, y: t.clientY, t: Date.now() };
+  };
+  const onTouchEnd = (e: React.TouchEvent) => {
+    const start = tapStartRef.current;
+    tapStartRef.current = null;
+    if (!start || !onToggleToolbar) return;
+    const t = e.changedTouches[0];
+    if (!t) return;
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    if (Math.abs(dx) >= 10 || Math.abs(dy) >= 10) return; // kéo cuộn — bỏ qua
+    if (Date.now() - start.t > 500) return; // giữ lâu — bỏ qua
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    if (inCenterZone(t.clientX - rect.left, rect.width)) onToggleToolbar();
+  };
+
+  const mouseStartRef = useRef<{ x: number; y: number } | null>(null);
+  const onMouseDown = (e: React.MouseEvent) => {
+    mouseStartRef.current = { x: e.clientX, y: e.clientY };
+  };
+  const onMouseUp = (e: React.MouseEvent) => {
+    const start = mouseStartRef.current;
+    mouseStartRef.current = null;
+    if (!start || !onToggleToolbar) return;
+    if (Math.abs(e.clientX - start.x) >= 5 || Math.abs(e.clientY - start.y) >= 5) return;
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    if (inCenterZone(e.clientX - rect.left, rect.width)) onToggleToolbar();
+  };
+
   return (
     <div
       ref={containerRef}
       data-reader-scroll=""
       className={cn("reader-scroll-contain h-full w-full overflow-y-auto scrollbar-thin")}
       aria-label="Vùng đọc truyện cuộn dọc"
+      onTouchStart={onTouchStart}
+      onTouchEnd={onTouchEnd}
+      onMouseDown={onMouseDown}
+      onMouseUp={onMouseUp}
     >
       <div
         className="relative mx-auto w-full max-w-3xl"
