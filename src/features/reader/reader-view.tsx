@@ -23,7 +23,7 @@ import { ReaderSettingsPanel } from "@/features/reader/reader-settings-panel";
 import { ChapterPicker } from "@/features/reader/chapter-picker";
 import { useReaderPayload, useSaveProgress, useRefreshReader } from "@/hooks/queries";
 import { useReaderStore } from "@/store/reader-store";
-import { goBack, navigate, useHashRoute } from "@/lib/client/hash-router";
+import { goBack, navigate, replaceRouteSilently, useHashRoute } from "@/lib/client/hash-router";
 import { cn } from "@/lib/utils";
 
 interface ReaderViewProps {
@@ -110,7 +110,7 @@ export function ReaderView({ mangaId, chapterId }: ReaderViewProps) {
     if ((next.get("page") ?? "") === target) return;
     next.set("page", target);
     const qs = next.toString();
-    window.history.replaceState(null, "", `#${path}${qs ? `?${qs}` : ""}`);
+    replaceRouteSilently(`#${path}${qs ? `?${qs}` : ""}`);
   }, []);
 
   const doSave = useCallback(
