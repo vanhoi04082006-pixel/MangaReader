@@ -1,9 +1,8 @@
 "use client";
 
-import { motion } from "framer-motion";
-import { Heart, Layers } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Heart, Layers, BookOpen } from "lucide-react";
 import { CoverImage } from "@/components/manga/cover-image";
+import { ProgressBar } from "@/components/common/progress-bar";
 import { navigate } from "@/lib/client/hash-router";
 import type { MangaSummaryDto } from "@/types";
 import type { MangaStatus } from "@/schemas";
@@ -16,149 +15,131 @@ export const STATUS_LABELS: Record<MangaStatus, string> = {
   DROPPED: "Ngừng làm",
 };
 
-const STATUS_STYLES: Record<MangaStatus, string> = {
-  ONGOING: "bg-emerald-500/15 text-emerald-500 border-emerald-500/20",
-  COMPLETED: "bg-violet-500/15 text-violet-400 border-violet-500/20",
-  HIATUS: "bg-amber-500/15 text-amber-500 border-amber-500/20",
-  DROPPED: "bg-zinc-500/15 text-zinc-400 border-zinc-500/20",
+const STATUS_DOT: Record<MangaStatus, string> = {
+  ONGOING: "bg-emerald-500",
+  COMPLETED: "bg-violet-400",
+  HIATUS: "bg-amber-500",
+  DROPPED: "bg-zinc-500",
 };
 
-export function MangaCard({ manga, index = 0 }: { manga: MangaSummaryDto; index?: number }) {
+/**
+ * Thẻ truyện của Reader App — bìa 2:3 là trung tâm, metadata tối thiển.
+ * KHÔNG chứa nút quản trị; mọi thao tác CRUD nằm trong khu vực /admin.
+ */
+export function MangaCard({ manga }: { manga: MangaSummaryDto }) {
+  const hasProgress = Boolean(manga.progress && manga.progress.pageCount > 0);
   const progressPercent =
-    manga.progress && manga.progress.pageCount > 0
-      ? Math.min(100, (manga.progress.pageNumber / manga.progress.pageCount) * 100)
+    hasProgress && manga.progress
+      ? Math.min(100, (manga.progress.pageNumber / Math.max(1, manga.progress.pageCount)) * 100)
       : 0;
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 16 }}
-      animate={{ opacity: 1, y: 0 }}
-      whileTap={{ scale: 0.97 }}
-      transition={{ duration: 0.3, delay: Math.min(index * 0.035, 0.4), ease: "easeOut" }}
-      className="group cursor-pointer"
-      onClick={() => navigate(`/manga/${manga.id}`)}
-      role="link"
-      tabIndex={0}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") navigate(`/manga/${manga.id}`);
-      }}
+    <a
+      href={`#/manga/${manga.id}`}
+      className="press-feedback group block focus-visible:outline-none"
+      aria-label={`${manga.title} — ${manga.chapterCount} chương${hasProgress ? ", đang đọc" : ""}`}
     >
-      <div className="relative aspect-[2/3] overflow-hidden rounded-xl border bg-muted shadow-sm transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-xl group-hover:shadow-primary/5 group-hover:ring-1 group-hover:ring-primary/30">
+      <div className="relative aspect-[2/3] overflow-hidden rounded-xl border bg-muted shadow-sm transition-colors duration-200 group-hover:border-primary/40">
         <CoverImage src={manga.coverUrl} alt={`Bìa truyện ${manga.title}`} />
 
-        {/* Overlay gradient khi hover (chỉ desktop) */}
-        <div className="absolute inset-0 hidden bg-gradient-to-t from-black/85 via-black/20 to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100 md:block" />
+        {/* Lớp mờ chân bìa để chữ số chương đọc được trên ảnh */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-black/70 to-transparent" />
 
-        {/* The yeu thich */}
+        {/* Trái tim yêu thích — góc phải */}
         {manga.isFavorite && (
-          <div className="absolute right-2 top-2 rounded-full bg-black/50 p-1.5 backdrop-blur-sm">
-            <Heart className="h-3.5 w-3.5 fill-primary text-primary" />
-          </div>
+          <span className="absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-black/55 backdrop-blur-sm">
+            <Heart className="h-3.5 w-3.5 fill-primary text-primary" aria-label="Yêu thích" />
+          </span>
         )}
 
-        {/* Badge trang thai */}
-        <div className="absolute left-2 top-2">
-          <span
-            className={cn(
-              "rounded-md border px-1.5 py-0.5 text-[10px] font-semibold backdrop-blur-md",
-              STATUS_STYLES[manga.status]
-            )}
-          >
-            {STATUS_LABELS[manga.status]}
-          </span>
+        {/* Số chương trên nền mờ chân bìa — luôn hiển thị (không phụ thuộc hover) */}
+        <div className="absolute inset-x-0 bottom-0 flex items-center gap-1.5 p-2 text-[11px] font-medium text-white/95">
+          <Layers className="h-3.5 w-3.5 shrink-0" aria-hidden />
+          <span className="tabular-nums">{manga.chapterCount}</span>
+          <span className="opacity-50">ch.</span>
         </div>
 
-        {/* Số chương — luôn hiện ở mobile (không có hover), translate khi hover ở desktop */}
-        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent p-2 pt-6 opacity-100 md:translate-y-2 md:opacity-0 md:transition-all md:duration-300 md:group-hover:translate-y-0 md:group-hover:opacity-100">
-          <div className="flex items-center gap-1.5 text-[11px] font-medium text-white/90">
-            <Layers className="h-3.5 w-3.5" />
-            {manga.chapterCount} chương
-            <span className="opacity-60">·</span>
-            {manga.pageCount.toLocaleString("vi-VN")} trang
-          </div>
-        </div>
-
-        {/* Progress bar doc */}
-        {progressPercent > 0 && (
-          <div className="absolute inset-x-0 bottom-0 h-1 bg-black/40">
-            <div
-              className="h-full bg-primary transition-all"
-              style={{ width: `${progressPercent}%` }}
-              title={`Đã đọc đến trang ${manga.progress?.pageNumber}/${manga.progress?.pageCount} chương ${manga.progress?.chapterNumber}`}
-            />
-          </div>
+        {/* Tiến độ đọc — dải mảnh sát đáy */}
+        {hasProgress && (
+          <ProgressBar
+            value={progressPercent}
+            className="absolute inset-x-0 bottom-0 h-1 rounded-none bg-black/40"
+            label={`Đã đọc ${progressPercent.toFixed(0)}% chương ${manga.progress?.chapterNumber}`}
+          />
         )}
       </div>
 
-      <div className="mt-2 space-y-1 px-0.5">
-        <h3 className="line-clamp-2 text-sm font-semibold leading-snug transition-colors group-hover:text-primary">
+      <div className="mt-1.5 space-y-0.5">
+        <h3 className="line-clamp-2 text-[13px] font-semibold leading-snug text-foreground transition-colors group-hover:text-primary">
           {manga.title}
         </h3>
-        <p className="truncate text-xs text-muted-foreground">
-          {manga.author ?? "Chưa rõ tác giả"}
+        <p className="flex items-center gap-1 truncate text-[11px] text-muted-foreground">
+          <BookOpen className="h-3 w-3 shrink-0" aria-hidden />
+          <span className="truncate">{manga.author ?? "Chưa rõ tác giả"}</span>
         </p>
       </div>
-    </motion.div>
+    </a>
   );
 }
 
+/** Grid 2 cột mobile → nhiều cột desktop (bìa 2:3 đều nhau). */
 export function MangaGrid({ mangas }: { mangas: MangaSummaryDto[] }) {
   return (
-    // 21 truyện/trang trên desktop: 7 cột x 3 hàng đều nhau từ xl trở lên
-    <div className="grid grid-cols-2 gap-x-3 gap-y-5 min-[420px]:grid-cols-3 sm:gap-x-4 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7 2xl:grid-cols-7">
-      {mangas.map((m, i) => (
-        <MangaCard key={m.id} manga={m} index={i} />
+    <div className="grid grid-cols-2 gap-x-3 gap-y-4 min-[420px]:grid-cols-3 sm:gap-x-4 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7">
+      {mangas.map((m) => (
+        <MangaCard key={m.id} manga={m} />
       ))}
     </div>
   );
 }
 
-export function MangaListRow({ manga, index = 0 }: { manga: MangaSummaryDto; index?: number }) {
+/** Hàng truyện dạng danh sách — dùng ở thư viện (List View) và yêu thích. */
+export function MangaListItem({ manga }: { manga: MangaSummaryDto }) {
+  const hasProgress = Boolean(manga.progress && manga.progress.pageCount > 0);
   const progressPercent =
-    manga.progress && manga.progress.pageCount > 0
-      ? Math.min(100, (manga.progress.pageNumber / manga.progress.pageCount) * 100)
+    hasProgress && manga.progress
+      ? Math.min(100, (manga.progress.pageNumber / Math.max(1, manga.progress.pageCount)) * 100)
       : 0;
 
   return (
-    <motion.div
-      initial={{ opacity: 0, x: -10 }}
-      animate={{ opacity: 1, x: 0 }}
-      transition={{ duration: 0.25, delay: Math.min(index * 0.03, 0.3) }}
-      onClick={() => navigate(`/manga/${manga.id}`)}
-      className="group flex cursor-pointer items-center gap-3 rounded-xl border bg-card p-3 transition-colors hover:border-primary/30 hover:bg-accent/40 sm:gap-4"
-      role="link"
-      tabIndex={0}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") navigate(`/manga/${manga.id}`);
-      }}
+    <a
+      href={`#/manga/${manga.id}`}
+      className="press-feedback group flex items-center gap-3 rounded-xl border bg-card p-2.5 transition-colors hover:border-primary/35 hover:bg-accent/40 sm:gap-4 sm:p-3"
+      aria-label={manga.title}
     >
-      <div className="relative h-[84px] w-14 shrink-0 overflow-hidden rounded-md border bg-muted">
+      <div className="relative h-[86px] w-14 shrink-0 overflow-hidden rounded-lg border bg-muted sm:h-[96px] sm:w-16">
         <CoverImage src={manga.coverUrl} alt={`Bìa ${manga.title}`} />
       </div>
 
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
-          <h3 className="truncate text-sm font-semibold group-hover:text-primary">{manga.title}</h3>
-          {manga.isFavorite && <Heart className="h-3.5 w-3.5 shrink-0 fill-primary text-primary" />}
+        <div className="flex items-center gap-1.5">
+          <h3 className="truncate text-sm font-semibold transition-colors group-hover:text-primary">
+            {manga.title}
+          </h3>
+          {manga.isFavorite && (
+            <Heart className="h-3.5 w-3.5 shrink-0 fill-primary text-primary" aria-label="Yêu thích" />
+          )}
         </div>
         <p className="truncate text-xs text-muted-foreground">{manga.author ?? "Chưa rõ tác giả"}</p>
-        <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground sm:gap-3">
-          <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">
-            {STATUS_LABELS[manga.status]}
-          </Badge>
+        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
           <span className="flex items-center gap-1">
-            <Layers className="h-3 w-3" />
-            {manga.chapterCount} chương
+            <span className={cn("h-1.5 w-1.5 rounded-full", STATUS_DOT[manga.status])} aria-hidden />
+            {STATUS_LABELS[manga.status]}
           </span>
+          <span className="tabular-nums">{manga.chapterCount} chương</span>
+          <span className="tabular-nums">{manga.pageCount.toLocaleString("vi-VN")} trang</span>
+        </div>
+        <div className="mt-1.5 sm:hidden">
+          {hasProgress ? (
+            <ProgressBar value={progressPercent} label="Tiến độ đọc" />
+          ) : null}
         </div>
       </div>
 
-      <div className="hidden w-32 shrink-0 sm:block">
-        {progressPercent > 0 ? (
+      <div className="hidden w-28 shrink-0 sm:block">
+        {hasProgress ? (
           <div className="space-y-1">
-            <div className="h-1.5 overflow-hidden rounded-full bg-muted">
-              <div className="h-full rounded-full bg-primary" style={{ width: `${progressPercent}%` }} />
-            </div>
+            <ProgressBar value={progressPercent} label="Tiến độ đọc" />
             <p className="text-right text-[10px] text-muted-foreground">
               Ch. {manga.progress?.chapterNumber}
             </p>
@@ -167,6 +148,6 @@ export function MangaListRow({ manga, index = 0 }: { manga: MangaSummaryDto; ind
           <p className="text-right text-[11px] text-muted-foreground">Chưa đọc</p>
         )}
       </div>
-    </motion.div>
+    </a>
   );
 }
