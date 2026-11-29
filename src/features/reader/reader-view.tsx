@@ -96,11 +96,15 @@ export function ReaderView({ mangaId, chapterId }: ReaderViewProps) {
   // giữa 2 chương khi chuyển nhanh (bug P0 đã sửa).
   const saveMutate = saveProgress.mutate;
 
-  /** Ghi ?page= vào URL (replaceState) — F5/đăng nhập lại khôi phục đúng vị trí mới nhất. */
-  const syncRoutePage = useCallback((page: number) => {
+  /** Ghi ?page= vào URL (replaceState) — chỉ khi vẫn đang ở ĐÚNG chương của
+   *  tiến độ (tránh ghi số trang chương cũ vào URL chương mới khi flush lúc
+   *  chuyển chương). F5/đăng nhập lại khôi phục đúng vị trí mới nhất. */
+  const syncRoutePage = useCallback((chapterId: string, page: number) => {
     if (typeof window === "undefined") return;
     const raw = window.location.hash.replace(/^#/, "") || "/";
     const [path, queryString] = raw.split("?");
+    const segs = path.split("/").filter(Boolean);
+    if (segs[0] !== "reader" || segs[2] !== chapterId) return;
     const next = new URLSearchParams(queryString ?? "");
     const target = String(page);
     if ((next.get("page") ?? "") === target) return;
@@ -118,7 +122,7 @@ export function ReaderView({ mangaId, chapterId }: ReaderViewProps) {
         pageNumber: p.page,
         scrollPosition: p.fraction,
       });
-      syncRoutePage(p.page);
+      syncRoutePage(p.chapterId, p.page);
     },
     [saveMutate, syncRoutePage]
   );
