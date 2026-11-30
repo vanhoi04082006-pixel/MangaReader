@@ -1,12 +1,13 @@
 "use client";
 
 // =============================================================
-// Upload View — màn hình "Thêm truyện" với 2 chế độ:
+// Upload View (ADMIN) — màn hình "Thêm & nhập truyện" với 2 chế độ:
 //  - Nhập nhiều truyện từ thư mục (batch import — mặc định)
 //  - Upload từng chương (single — ZIP/thư mục/ảnh rời)
 //
-// Deep-link: #/upload?manga=<id>&chapter=<id> → mở thẳng tab đơn
-// (dùng từ trang chi tiết truyện: "Upload thêm / thay trang").
+// Deep-link: #/admin/upload?manga=<id>&chapter=<id> → mở thẳng tab
+// đơn lẻ (dùng từ trang quản lý truyện: "Upload thêm / thay trang").
+// Toàn bộ engine upload + batch import giữ nguyên.
 // =============================================================
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -14,47 +15,37 @@ import { BatchImportTab } from "@/features/upload/batch-import-tab";
 import { SingleUploadTab } from "@/features/upload/single-upload-tab";
 import { FolderTree, Images } from "lucide-react";
 import { useHashRoute } from "@/lib/client/hash-router";
-import { BackButton } from "@/components/common/back-button";
 
 export function UploadView() {
   const route = useHashRoute();
-  // Hỗ trợ deep-link: #/upload?manga=<id>&chapter=<id> → mở tab upload đơn lẻ
+  // Hỗ trợ deep-link: ?manga=<id>&chapter=<id> → mở tab upload đơn lẻ
   const queryManga = route.query.get("manga");
   const queryChapter = route.query.get("chapter");
   const defaultTab = queryManga ? "single" : "batch";
 
   return (
     <div className="space-y-5">
-      <BackButton fallback="/library" />
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-extrabold tracking-tight">Thêm truyện</h1>
-          <p className="mt-0.5 text-sm text-muted-foreground">
-            Nhập hàng loạt từ thư mục hoặc upload lẻ từng chương.
-          </p>
-        </div>
-        <img
-          src="/mascots/happy-hug.png"
-          alt=""
-          aria-hidden
-          className="h-16 w-auto shrink-0 select-none sm:h-20"
-        />
+      <div>
+        <h1 className="text-2xl font-extrabold tracking-tight">Thêm &amp; nhập truyện</h1>
+        <p className="mt-0.5 text-sm text-muted-foreground">
+          Nhập hàng loạt từ thư mục hoặc upload lẻ từng chương.
+        </p>
       </div>
 
       <Tabs defaultValue={defaultTab} className="gap-5">
-        <TabsList className="h-auto w-full gap-1 rounded-xl bg-muted/60 p-1 sm:w-fit">
+        <TabsList className="h-auto w-full flex-nowrap gap-1 overflow-x-auto rounded-xl bg-muted/60 p-1 sm:w-fit">
           <TabsTrigger
             value="batch"
-            className="gap-2 rounded-lg px-3 py-2 text-xs font-semibold data-[state=active]:bg-background data-[state=active]:shadow-sm sm:text-sm"
+            className="shrink-0 gap-2 rounded-lg px-3 py-2 text-xs font-semibold data-[state=active]:bg-background data-[state=active]:shadow-sm sm:text-sm"
           >
-            <FolderTree className="h-4 w-4" />
-            Nhập nhiều truyện từ thư mục
+            <FolderTree className="h-4 w-4" aria-hidden />
+            Nhập từ thư mục
           </TabsTrigger>
           <TabsTrigger
             value="single"
-            className="gap-2 rounded-lg px-3 py-2 text-xs font-semibold data-[state=active]:bg-background data-[state=active]:shadow-sm sm:text-sm"
+            className="shrink-0 gap-2 rounded-lg px-3 py-2 text-xs font-semibold data-[state=active]:bg-background data-[state=active]:shadow-sm sm:text-sm"
           >
-            <Images className="h-4 w-4" />
+            <Images className="h-4 w-4" aria-hidden />
             Upload từng chương
           </TabsTrigger>
         </TabsList>

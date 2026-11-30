@@ -2,65 +2,120 @@
 
 import { useEffect } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { AppShell } from "@/components/layout/app-shell";
+import { ReaderAppShell } from "@/components/layout/reader-app-shell";
+import { AdminAppShell } from "@/components/layout/admin-app-shell";
 import { LoadingScreen } from "@/components/common/loading";
 import { LoginView } from "@/features/auth/login-view";
-import { DashboardView } from "@/features/dashboard/dashboard-view";
+import { HomeView } from "@/features/home/home-view";
 import { LibraryView } from "@/features/library/library-view";
 import { FavoritesView } from "@/features/favorites/favorites-view";
 import { HistoryView } from "@/features/history/history-view";
+import { ProfileView } from "@/features/profile/profile-view";
 import { StorageView } from "@/features/storage/storage-view";
-import { SettingsView } from "@/features/settings/settings-view";
 import { MangaDetailView } from "@/features/manga/manga-detail-view";
 import { UploadView } from "@/features/upload/upload-view";
 import { ReaderView } from "@/features/reader/reader-view";
+import { AdminDashboardView } from "@/features/admin/admin-dashboard";
+import { AdminMangasView } from "@/features/admin/admin-mangas-view";
+import { AdminMangaManageView } from "@/features/admin/admin-manga-manage-view";
+import { AdminGenresView } from "@/features/admin/admin-genres-view";
+import { AdminSettingsView } from "@/features/admin/admin-settings-view";
 import { useHashRoute, navigate } from "@/lib/client/hash-router";
 import { useAuthStore } from "@/store/auth-store";
 
-function ViewSwitch({ segments }: { segments: string[] }) {
-  const [first, second] = segments;
+// =============================================================
+// MangaApp 2.0 — hai App Shell tách biệt:
+//   READER: #/, /library, /favorites, /history, /profile,
+//           /manga/:id, /reader/:mangaId/:chapterId (fullscreen)
+//   ADMIN:  /admin, /admin/mangas, /admin/mangas/:id, /admin/upload,
+//           /admin/genres, /admin/storage, /admin/settings
+// Compat redirect giữ deep-link cũ: /dashboard→/admin,
+//   /settings→/profile, /storage→/admin/storage, /upload→/admin/upload
+// =============================================================
 
+/** Redirect các route cũ sang route mới (giữ query). */
+const COMPAT_REDIRECTS: Record<string, string> = {
+  "/dashboard": "/admin",
+  "/settings": "/profile",
+  "/storage": "/admin/storage",
+  "/upload": "/admin/upload",
+};
+
+function NotFoundView() {
+  return (
+    <div className="flex min-h-[50vh] flex-col items-center justify-center gap-4 text-center">
+      <p className="text-lg font-semibold">Không tìm thấy trang</p>
+      <a
+        href="#/"
+        className="text-sm text-primary underline-offset-4 hover:underline"
+      >
+        Về trang chủ
+      </a>
+    </div>
+  );
+}
+
+/** Nội dung các route của READER shell. */
+function ReaderRoutes({ segments }: { segments: string[] }) {
+  const [first, second] = segments;
   switch (first) {
     case undefined:
     case "":
-      return <DashboardView />;
+      return <HomeView />;
     case "library":
       return <LibraryView />;
     case "favorites":
       return <FavoritesView />;
     case "history":
       return <HistoryView />;
+    case "profile":
+      return <ProfileView />;
+    case "manga":
+      return second ? <MangaDetailView mangaId={second} /> : <NotFoundView />;
+    default:
+      return <NotFoundView />;
+  }
+}
+
+/** Nội dung các route của ADMIN shell. */
+function AdminRoutes({ segments }: { segments: string[] }) {
+  const [, second, third] = segments;
+  switch (second) {
+    case undefined:
+    case "":
+      return <AdminDashboardView />;
+    case "mangas":
+      return third ? <AdminMangaManageView mangaId={third} /> : <AdminMangasView />;
+    case "upload":
+      return <UploadView />;
+    case "genres":
+      return <AdminGenresView />;
     case "storage":
       return <StorageView />;
     case "settings":
-      return <SettingsView />;
-    case "upload":
-      return <UploadView />;
-    case "manga":
-      return second ? <MangaDetailView mangaId={second} /> : <DashboardView />;
-    case "dashboard":
-      return <DashboardView />;
+      return <AdminSettingsView />;
     default:
-      return (
-        <div className="flex min-h-[50vh] flex-col items-center justify-center gap-4 text-center">
-          <p className="text-lg font-semibold">Không tìm thấy trang</p>
-          <button
-            className="text-sm text-primary underline-offset-4 hover:underline"
-            onClick={() => navigate("/")}
-          >
-            Về Tổng quan
-          </button>
-        </div>
-      );
+      return <NotFoundView />;
   }
 }
 
 export function MangaApp() {
   const status = useAuthStore((s) => s.status);
   const route = useHashRoute();
-  const isReader = route.segments[0] === "reader";
+  const first = route.segments[0] ?? "";
+  const isAdmin = first === "admin";
+  const isReader = first === "reader";
 
-  // Scroll ve dau khi doi route (tru reader — reader tu quan ly scroll)
+  // Compat redirect cho deep-link cũ (replace — không chồng history)
+  useEffect(() => {
+    const target = COMPAT_REDIRECTS[route.path];
+    if (target) {
+      const qs = route.query.toString();
+      navigate(`${target}${qs ? `?${qs}` : ""}`, { replace: true });
+    }
+  }, [route.path, route.query]);
+
+  // Scroll về đầu khi đổi route (trừ reader — reader tự quản lý scroll)
   useEffect(() => {
     if (!isReader) window.scrollTo({ top: 0 });
   }, [route.path, isReader]);
@@ -90,7 +145,7 @@ export function MangaApp() {
     return <LoginView />;
   }
 
-  // Reader: fullscreen, khong shell
+  // Reader: fullscreen immersive, KHÔNG shell
   if (isReader) {
     const mangaId = route.segments[1];
     const chapterId = route.segments[2];
@@ -99,19 +154,39 @@ export function MangaApp() {
     }
   }
 
+  // Admin App Shell — khu vực quản trị độc lập
+  if (isAdmin) {
+    return (
+      <AdminAppShell>
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={route.segments.slice(0, 3).join("/") || "admin"}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.2, ease: "easeOut" }}
+          >
+            <AdminRoutes segments={route.segments} />
+          </motion.div>
+        </AnimatePresence>
+      </AdminAppShell>
+    );
+  }
+
+  // Reader App Shell — trải nghiệm đọc truyện
   return (
-    <AppShell>
+    <ReaderAppShell>
       <AnimatePresence mode="wait">
         <motion.div
-          key={route.segments[0] ?? "dashboard"}
+          key={route.segments[0] ?? "home"}
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -8 }}
           transition={{ duration: 0.2, ease: "easeOut" }}
         >
-          <ViewSwitch segments={route.segments} />
+          <ReaderRoutes segments={route.segments} />
         </motion.div>
       </AnimatePresence>
-    </AppShell>
+    </ReaderAppShell>
   );
 }

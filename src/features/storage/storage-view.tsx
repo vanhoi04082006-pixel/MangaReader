@@ -17,7 +17,6 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Progress } from "@/components/ui/progress";
 import { EmptyState, ErrorState } from "@/components/common/states";
-import { BackButton } from "@/components/common/back-button";
 import { StatCard, QuotaBar } from "@/components/common/stat-card";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { useStorageStats, toastMutationError } from "@/hooks/queries";
@@ -192,7 +191,6 @@ export function StorageView() {
 
   return (
     <div className="space-y-6">
-      <BackButton fallback="/library" />
       <div>
         <h1 className="text-2xl font-extrabold tracking-tight">Quản lý lưu trữ</h1>
         <p className="mt-0.5 text-sm text-muted-foreground">
@@ -435,7 +433,7 @@ export function StorageView() {
                     <li
                       key={m.mangaId}
                       className="cursor-pointer px-4 py-3 transition-colors hover:bg-accent/40"
-                      onClick={() => navigate(`/manga/${m.mangaId}`)}
+                      onClick={() => navigate(`/admin/mangas/${m.mangaId}`)}
                     >
                       <div className="flex items-center justify-between gap-3">
                         <div className="min-w-0">

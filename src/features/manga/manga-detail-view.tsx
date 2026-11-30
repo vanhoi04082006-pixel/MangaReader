@@ -1,56 +1,89 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import {
   BookOpen,
   ChevronDown,
   ChevronUp,
+  Clock,
   Heart,
-  ImageUp,
   Layers,
-  MoreVertical,
-  Pencil,
   Play,
-  Plus,
-  Trash2,
-  Upload,
+  Search,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
 import { EmptyState, ErrorState } from "@/components/common/states";
 import { BackButton } from "@/components/common/back-button";
 import { Pagination } from "@/components/common/pagination";
-import { ConfirmDialog } from "@/components/common/confirm-dialog";
+import { ProgressBar } from "@/components/common/progress-bar";
 import { CoverImage } from "@/components/manga/cover-image";
 import { STATUS_LABELS } from "@/components/manga/manga-card";
-import { MangaFormDialog } from "@/features/manga/manga-form-dialog";
-import { ChapterFormDialog } from "@/features/manga/chapter-form-dialog";
-import { ChapterPagesDialog } from "@/features/manga/chapter-pages-dialog";
 import {
   useManga,
   useChapters,
-  useDeleteManga,
-  useDeleteChapter,
   useToggleFavorite,
-  toastMutationError,
 } from "@/hooks/queries";
+import { api } from "@/lib/client/api";
 import { navigate } from "@/lib/client/hash-router";
-import type { ChapterDto } from "@/types";
-import { formatBytes, formatDate, formatRelativeTime } from "@/utils/format";
-import { toast } from "sonner";
+import type { Paginated, HistoryEntryDto, ChapterDto } from "@/types";
+import { formatBytes, formatRelativeTime } from "@/utils/format";
 import { cn } from "@/lib/utils";
+
+// =============================================================
+// Trang chi tiết truyện — BẢN READER.
+// Không chứa công cụ CRUD quản trị (nằm ở #/admin/mangas/:id).
+// =============================================================
+
+/** Đánh dấu chương đã đọc từ lịch sử THẬT (100 mục gần nhất). */
+function useReadChapterIds(mangaId: string): Set<string> {
+  const { data } = useQuery({
+    queryKey: ["history", "read-marks", 1, 100],
+    queryFn: () => api.get<Paginated<HistoryEntryDto>>("/api/history?page=1&pageSize=100"),
+    staleTime: 60_000,
+  });
+  return useMemo(() => {
+    const set = new Set<string>();
+    for (const h of data?.items ?? []) {
+      if (h.mangaId === mangaId) set.add(h.chapterId);
+    }
+    return set;
+  }, [data, mangaId]);
+}
+
+function MangaDetailSkeleton() {
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col gap-6 md:flex-row">
+        <Skeleton className="mx-auto h-72 w-48 rounded-xl md:mx-0 md:h-96 md:w-64" />
+        <div className="flex-1 space-y-4">
+          <Skeleton className="h-9 w-2/3" />
+          <Skeleton className="h-5 w-1/3" />
+          <div className="flex gap-2">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <Skeleton key={i} className="h-7 w-20 rounded-full" />
+            ))}
+          </div>
+          <Skeleton className="h-20 w-full" />
+          <div className="flex gap-2">
+            <Skeleton className="h-10 w-32 rounded-full" />
+            <Skeleton className="h-10 w-32 rounded-full" />
+          </div>
+        </div>
+      </div>
+      <Skeleton className="h-64 w-full rounded-xl" />
+    </div>
+  );
+}
 
 export function MangaDetailView({ mangaId }: { mangaId: string }) {
   const { data: manga, isLoading, isError, error, refetch } = useManga(mangaId);
   const [chapterSort, setChapterSort] = useState<"asc" | "desc">("desc");
   const [chapterPage, setChapterPage] = useState(1);
+  const [chapterSearch, setChapterSearch] = useState("");
   const { data: chaptersData, isLoading: chaptersLoading } = useChapters(
     mangaId,
     chapterSort,
@@ -58,20 +91,23 @@ export function MangaDetailView({ mangaId }: { mangaId: string }) {
     50
   );
 
-  const [editOpen, setEditOpen] = useState(false);
-  const [chapterFormOpen, setChapterFormOpen] = useState(false);
-  const [editingChapter, setEditingChapter] = useState<ChapterDto | null>(null);
-  const [pagesDialogChapter, setPagesDialogChapter] = useState<string | null>(null);
-  const [confirmDeleteManga, setConfirmDeleteManga] = useState(false);
-  const [deletingChapter, setDeletingChapter] = useState<ChapterDto | null>(null);
+  // Reset trạng thái danh sách chương khi đổi truyện (hash-edit giữa 2 truyện
+  // không remount view — giữ bộ lọc/từ khóa cũ sẽ gây hiểu nhầm)
+  useEffect(() => {
+    setChapterPage(1);
+    setChapterSearch("");
+  }, [mangaId]);
+
+  // Kẹp trang khi tổng số trang giảm (xóa chương ở trang cuối)
+  const chapterTotalPages = chaptersData?.totalPages ?? 1;
+  useEffect(() => {
+    if (chapterPage > chapterTotalPages) setChapterPage(Math.max(1, chapterTotalPages));
+  }, [chapterTotalPages, chapterPage]);
 
   const toggleFavorite = useToggleFavorite();
-  const deleteManga = useDeleteManga();
-  const deleteChapter = useDeleteChapter();
+  const readChapterIds = useReadChapterIds(mangaId);
 
-  // Chương đầu tiên THẬT SỰ (số nhỏ nhất natural order) — dùng cho
-  // "Đọc từ đầu". Query riêng sort asc, pageSize 1 nên luôn đúng chương 1
-  // kể cả khi danh sách đang hiển thị desc hay ở trang bất kỳ (>50 chương).
+  // Chương đầu tiên THẬT SỰ (số nhỏ nhất natural order) — dùng cho "Đọc từ đầu"
   const { data: firstChapterData } = useChapters(mangaId, "asc", 1, 1);
   const firstChapter = firstChapterData?.items[0] ?? null;
 
@@ -87,57 +123,81 @@ export function MangaDetailView({ mangaId }: { mangaId: string }) {
 
   if (isLoading || !manga) {
     return (
-      <div className="space-y-6">
-        <div className="flex flex-col gap-6 md:flex-row">
-          <Skeleton className="mx-auto h-72 w-48 rounded-xl md:mx-0 md:h-96 md:w-64" />
-          <div className="flex-1 space-y-4">
-            <Skeleton className="h-10 w-2/3" />
-            <Skeleton className="h-5 w-1/3" />
-            <div className="flex gap-2">
-              {Array.from({ length: 4 }).map((_, i) => (
-                <Skeleton key={i} className="h-8 w-20" />
-              ))}
-            </div>
-            <Skeleton className="h-24 w-full" />
-            <div className="flex gap-2">
-              <Skeleton className="h-10 w-32" />
-              <Skeleton className="h-10 w-32" />
-            </div>
-          </div>
-        </div>
-        <Skeleton className="h-64 w-full rounded-xl" />
-      </div>
+      <>
+        <BackButton fallback="/library" />
+        <MangaDetailSkeleton />
+      </>
     );
   }
 
-  const continueChapter = manga.progress?.chapterId;
+  const continueChapterId = manga.progress?.chapterId ?? null;
+  const continueChapterNumber = manga.progress?.chapterNumber ?? null;
+  const progressPercent =
+    manga.progress && manga.progress.pageCount > 0
+      ? Math.min(100, (manga.progress.pageNumber / manga.progress.pageCount) * 100)
+      : 0;
+
+  // Lọc chương theo từ khóa (số chương hoặc tiêu đề)
+  const q = chapterSearch.trim().toLowerCase();
+  const visibleChapters = (chaptersData?.items ?? []).filter((c) => {
+    if (!q) return true;
+    return (
+      c.chapterNumber.toLowerCase().includes(q) ||
+      (c.title ?? "").toLowerCase().includes(q)
+    );
+  });
+
+  const primaryAction = () => {
+    if (manga.chapterCount === 0) return null;
+    if (continueChapterId) {
+      return (
+        <Button
+          className="h-11 gap-2 rounded-full px-5 font-semibold"
+          onClick={() => navigate(`/reader/${manga.id}/${continueChapterId}`)}
+        >
+          <Play className="h-4 w-4" aria-hidden />
+          Đọc tiếp — Ch. {continueChapterNumber}
+        </Button>
+      );
+    }
+    if (firstChapter) {
+      return (
+        <Button
+          className="h-11 gap-2 rounded-full px-5 font-semibold"
+          onClick={() => navigate(`/reader/${manga.id}/${firstChapter.id}`)}
+        >
+          <Play className="h-4 w-4" aria-hidden />
+          Đọc từ đầu
+        </Button>
+      );
+    }
+    return null;
+  };
 
   return (
     <div className="space-y-8">
-      {/* Quay lai */}
       <BackButton fallback="/library" />
 
-      {/* Khu vuc dau: bia + thong tin */}
+      {/* Hero: bìa + backdrop mờ + thông tin */}
       <div className="relative">
-        {/* Background blur tu bia */}
         {manga.coverUrl && (
           <div
             aria-hidden
-            className="absolute inset-x-0 top-0 h-80 overflow-hidden rounded-b-3xl opacity-25 blur-2xl saturate-150"
+            className="absolute inset-x-0 -top-6 h-72 overflow-hidden rounded-3xl opacity-20 blur-2xl saturate-150"
           >
             <img src={manga.coverUrl} alt="" className="h-full w-full object-cover" />
             <div className="absolute inset-0 bg-gradient-to-b from-transparent to-background" />
           </div>
         )}
 
-        <div className="relative flex flex-col gap-6 md:flex-row">
-          <div className="mx-auto w-44 shrink-0 sm:w-52 md:mx-0 md:w-64">
-            <div className="relative aspect-[2/3] overflow-hidden rounded-xl border shadow-2xl">
+        <div className="relative flex flex-col gap-5 md:flex-row md:gap-8">
+          <div className="mx-auto w-40 shrink-0 sm:w-48 md:mx-0 md:w-56 lg:w-60">
+            <div className="relative aspect-[2/3] overflow-hidden rounded-xl border shadow-xl">
               <CoverImage src={manga.coverUrl} alt={`Bìa ${manga.title}`} />
             </div>
           </div>
 
-          <div className="min-w-0 flex-1 space-y-4">
+          <div className="min-w-0 flex-1 space-y-3.5 md:pt-2">
             <div>
               <h1 className="text-2xl font-extrabold leading-tight tracking-tight md:text-3xl">
                 {manga.title}
@@ -150,176 +210,145 @@ export function MangaDetailView({ mangaId }: { mangaId: string }) {
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
               {manga.author && (
                 <span>
-                  Tác giả: <span className="font-medium text-foreground">{manga.author}</span>
+                  Tác giả <span className="font-medium text-foreground">{manga.author}</span>
                 </span>
               )}
               {manga.artist && (
                 <span>
-                  Họa sĩ: <span className="font-medium text-foreground">{manga.artist}</span>
+                  Họa sĩ <span className="font-medium text-foreground">{manga.artist}</span>
                 </span>
               )}
               {manga.publicationYear && <span>Năm {manga.publicationYear}</span>}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge className="gap-1.5 bg-primary/15 text-primary hover:bg-primary/20">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Badge className="gap-1.5 bg-primary/15 text-primary hover:bg-primary/15">
                 {STATUS_LABELS[manga.status]}
               </Badge>
               {manga.genres.map((g) => (
-                <Badge key={g} variant="secondary" asChild className="font-normal">
-                  <button
-                    type="button"
-                    onClick={() => navigate(`/library?genres=${encodeURIComponent(g)}`)}
-                    title={`Xem truyện thể loại ${g}`}
-                    className="transition-colors hover:bg-primary/15 hover:text-primary"
-                  >
-                    {g}
-                  </button>
-                </Badge>
+                <a
+                  key={g}
+                  href={`#/library?genres=${encodeURIComponent(g)}`}
+                  className="press-feedback rounded-full border bg-card px-2.5 py-0.5 text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
+                  title={`Xem truyện thể loại ${g}`}
+                >
+                  {g}
+                </a>
               ))}
             </div>
 
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-muted-foreground">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-muted-foreground">
               <span className="flex items-center gap-1.5">
-                <BookOpen className="h-4 w-4" />
-                {manga.chapterCount} chương
+                <BookOpen className="h-3.5 w-3.5" aria-hidden />
+                <span className="tabular-nums">{manga.chapterCount}</span> chương
               </span>
               <span className="flex items-center gap-1.5">
-                <Layers className="h-4 w-4" />
-                {manga.pageCount.toLocaleString("vi-VN")} trang
+                <Layers className="h-3.5 w-3.5" aria-hidden />
+                <span className="tabular-nums">{manga.pageCount.toLocaleString("vi-VN")}</span> trang
               </span>
-              <span>{formatBytes(manga.sizeBytes)}</span>
-              <span>Cập nhật {formatRelativeTime(manga.updatedAt)}</span>
+              <span className="tabular-nums">{formatBytes(manga.sizeBytes)}</span>
+              <span className="flex items-center gap-1.5">
+                <Clock className="h-3.5 w-3.5" aria-hidden />
+                {formatRelativeTime(manga.updatedAt)}
+              </span>
             </div>
 
-            {/* Nut hanh dong */}
+            {/* Hành động chính */}
             <div className="flex flex-wrap items-center gap-2 pt-1">
-              {manga.chapterCount > 0 ? (
-                <Button
-                  className="gap-2 font-semibold"
-                  onClick={() =>
-                    continueChapter
-                      ? navigate(`/reader/${manga.id}/${continueChapter}`)
-                      : firstChapter
-                        ? navigate(`/reader/${manga.id}/${firstChapter.id}`)
-                        : undefined
-                  }
-                >
-                  <Play className="h-4 w-4" />
-                  {continueChapter ? "Đọc tiếp" : "Đọc từ đầu"}
-                </Button>
-              ) : (
-                <Button className="gap-2 font-semibold" onClick={() => navigate(`/upload?manga=${manga.id}`)}>
-                  <Upload className="h-4 w-4" />
-                  Upload chương
-                </Button>
-              )}
-
-              {firstChapter && (
+              {primaryAction()}
+              {continueChapterId && firstChapter && (
                 <Button
                   variant="outline"
-                  className="gap-2"
+                  className="h-11 gap-2 rounded-full px-5"
                   onClick={() => navigate(`/reader/${manga.id}/${firstChapter.id}`)}
                 >
                   Đọc từ đầu
                 </Button>
               )}
-
               <Button
-                variant={manga.isFavorite ? "default" : "outline"}
-                className={cn("gap-2", manga.isFavorite && "font-semibold")}
+                variant="outline"
+                className={cn(
+                  "h-11 gap-2 rounded-full px-5",
+                  manga.isFavorite && "border-primary/45 text-primary"
+                )}
                 onClick={() => toggleFavorite.mutate(manga.id)}
                 aria-pressed={manga.isFavorite}
                 aria-label="Yêu thích"
               >
-                <Heart className={cn("h-4 w-4", manga.isFavorite && "fill-current")} />
+                <Heart className={cn("h-4 w-4", manga.isFavorite && "fill-current")} aria-hidden />
                 <span className="hidden sm:inline">
                   {manga.isFavorite ? "Đã yêu thích" : "Yêu thích"}
                 </span>
               </Button>
-
-              <Button variant="outline" className="gap-2" onClick={() => setEditOpen(true)} aria-label="Sửa thông tin truyện">
-                <Pencil className="h-4 w-4" />
-                <span className="hidden sm:inline">Sửa</span>
-              </Button>
-
-              <Button
-                variant="outline"
-                className="gap-2 text-destructive hover:text-destructive"
-                onClick={() => setConfirmDeleteManga(true)}
-                aria-label="Xóa truyện"
-              >
-                <Trash2 className="h-4 w-4" />
-                <span className="hidden sm:inline">Xóa</span>
-              </Button>
             </div>
 
+            {/* Tiến độ đang đọc */}
             {manga.progress && (
-              <div className="rounded-lg border bg-card/60 px-4 py-3">
+              <div className="max-w-md rounded-xl border bg-card/70 px-4 py-3">
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-muted-foreground">
                     Đang đọc chương{" "}
-                    <span className="font-semibold text-foreground">{manga.progress.chapterNumber}</span>
+                    <span className="font-semibold text-foreground">
+                      {manga.progress.chapterNumber}
+                    </span>
                   </span>
-                  <span className="font-mono text-primary">
+                  <span className="font-mono tabular-nums text-primary">
                     {manga.progress.pageNumber}/{manga.progress.pageCount}
                   </span>
                 </div>
-                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
-                  <div
-                    className="h-full rounded-full bg-primary"
-                    style={{
-                      width: `${Math.min(100, (manga.progress.pageNumber / Math.max(1, manga.progress.pageCount)) * 100)}%`,
-                    }}
-                  />
-                </div>
+                <ProgressBar
+                  value={progressPercent}
+                  className="mt-2"
+                  label="Tiến độ chương đang đọc"
+                />
                 <p className="mt-1.5 text-[11px] text-muted-foreground">
                   {formatRelativeTime(manga.progress.updatedAt)}
                 </p>
               </div>
             )}
-
-            {manga.description && (
-              <p className="whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">
-                {manga.description}
-              </p>
-            )}
           </div>
         </div>
       </div>
 
-      {/* Danh sach chuong */}
+      {/* Mô tả mở rộng được */}
+      {manga.description && <Description text={manga.description} />}
+
+      {/* Danh sách chương */}
       <section aria-label="Danh sách chương">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-bold tracking-tight">
             Chương{" "}
             <span className="text-sm font-normal text-muted-foreground">
-              ({chaptersData?.total ?? 0})
+              ({(chaptersData?.total ?? 0).toLocaleString("vi-VN")})
             </span>
           </h2>
           <div className="flex items-center gap-2">
+            <div className="relative">
+              <Search
+                className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
+                aria-hidden
+              />
+              <Input
+                value={chapterSearch}
+                onChange={(e) => setChapterSearch(e.target.value)}
+                placeholder="Tìm chương…"
+                className="h-8 w-36 rounded-full border-transparent bg-muted/70 pl-8 text-xs focus-visible:bg-background sm:w-44"
+                aria-label="Tìm chương"
+              />
+            </div>
             <Button
               variant="outline"
               size="sm"
-              className="gap-1.5"
+              className="h-8 gap-1.5 rounded-full px-3"
               onClick={() => setChapterSort((s) => (s === "asc" ? "desc" : "asc"))}
               aria-label={chapterSort === "asc" ? "Đang xếp tăng dần" : "Đang xếp giảm dần"}
             >
-              {chapterSort === "asc" ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-              <span className="hidden sm:inline">{chapterSort === "asc" ? "Tăng dần" : "Giảm dần"}</span>
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              className="gap-1.5"
-              onClick={() => navigate(`/upload?manga=${manga.id}`)}
-            >
-              <ImageUp className="h-4 w-4" />
-              <span className="hidden sm:inline">Upload trang</span>
-            </Button>
-            <Button size="sm" className="gap-1.5" onClick={() => setChapterFormOpen(true)}>
-              <Plus className="h-4 w-4" />
-              <span className="hidden sm:inline">Thêm chương</span>
+              {chapterSort === "asc" ? (
+                <ChevronUp className="h-3.5 w-3.5" aria-hidden />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5" aria-hidden />
+              )}
+              {chapterSort === "asc" ? "Tăng dần" : "Giảm dần"}
             </Button>
           </div>
         </div>
@@ -327,83 +356,26 @@ export function MangaDetailView({ mangaId }: { mangaId: string }) {
         {chaptersLoading ? (
           <div className="space-y-2">
             {Array.from({ length: 6 }).map((_, i) => (
-              <Skeleton key={i} className="h-16 rounded-xl" />
+              <Skeleton key={i} className="h-[62px] rounded-xl" />
             ))}
           </div>
         ) : chaptersData && chaptersData.items.length > 0 ? (
           <>
-            <ul className="divide-y rounded-xl border bg-card">
-              {chaptersData.items.map((c) => (
-                <li key={c.id} className="group flex items-center gap-2 px-3 py-3 transition-colors hover:bg-accent/40 sm:gap-3 sm:px-4">
-                  <button
-                    className="flex min-w-0 flex-1 items-center gap-3 text-left"
-                    onClick={() => c.pageCount > 0 && navigate(`/reader/${manga.id}/${c.id}`)}
-                    disabled={c.pageCount === 0}
-                  >
-                    <span className="w-12 shrink-0 text-left font-mono text-sm font-bold tabular-nums text-primary sm:w-14">
-                      {c.chapterNumber}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium">{c.title ?? `Chương ${c.chapterNumber}`}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {c.pageCount > 0 ? (
-                          <>
-                            {c.pageCount} trang · {formatBytes(c.sizeBytes)} · {formatDate(c.createdAt)}
-                          </>
-                        ) : (
-                          <span className="text-amber-500">Chưa có trang — cần upload ảnh</span>
-                        )}
-                      </p>
-                    </div>
-                  </button>
-                  <div className="flex shrink-0 items-center gap-1">
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      className="h-8 w-8 text-muted-foreground hover:text-primary"
-                      onClick={() => setPagesDialogChapter(c.id)}
-                      aria-label="Quản lý trang"
-                      title="Quản lý trang"
-                    >
-                      <Layers className="h-4 w-4" />
-                    </Button>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          className="h-8 w-8 text-muted-foreground opacity-100 md:opacity-0 md:group-hover:opacity-100"
-                          aria-label="Thao tác"
-                        >
-                          <MoreVertical className="h-4 w-4" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem onClick={() => navigate(`/upload?manga=${manga.id}&chapter=${c.id}`)}>
-                          <Upload className="h-4 w-4" />
-                          Upload thêm / thay trang
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          onClick={() => {
-                            setEditingChapter(c);
-                            setChapterFormOpen(true);
-                          }}
-                        >
-                          <Pencil className="h-4 w-4" />
-                          Sửa chương
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          className="text-destructive focus:text-destructive"
-                          onClick={() => setDeletingChapter(c)}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                          Xóa chương
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </div>
-                </li>
+            <ul className="divide-y overflow-hidden rounded-xl border bg-card">
+              {visibleChapters.map((c) => (
+                <ChapterRow
+                  key={c.id}
+                  chapter={c}
+                  mangaId={manga.id}
+                  isRead={readChapterIds.has(c.id)}
+                  isCurrent={continueChapterId === c.id}
+                />
               ))}
+              {visibleChapters.length === 0 && (
+                <li className="px-4 py-8 text-center text-sm text-muted-foreground">
+                  Không có chương nào khớp "{chapterSearch}".
+                </li>
+              )}
             </ul>
 
             {chaptersData.totalPages > 1 && (
@@ -418,69 +390,109 @@ export function MangaDetailView({ mangaId }: { mangaId: string }) {
           <EmptyState
             mascot="book"
             title="Chưa có chương nào"
-            description="Dùng tính năng nhập từ thư mục để thêm toàn bộ chương cùng lúc."
-            action={
-              <Button className="gap-2" onClick={() => setChapterFormOpen(true)}>
-                <Plus className="h-4 w-4" />
-                Thêm chương đầu tiên
-              </Button>
-            }
+            description="Truyện chưa được thêm chương — kiểm tra lại sau."
           />
         )}
       </section>
 
-      {/* Dialogs */}
-      <MangaFormDialog open={editOpen} onOpenChange={setEditOpen} editing={manga} />
-      <ChapterFormDialog
-        open={chapterFormOpen}
-        onOpenChange={setChapterFormOpen}
-        mangaId={mangaId}
-        editing={editingChapter}
-      />
-      <ChapterPagesDialog
-        open={pagesDialogChapter !== null}
-        onOpenChange={(open) => !open && setPagesDialogChapter(null)}
-        mangaId={mangaId}
-        chapterId={pagesDialogChapter}
-      />
-
-      <ConfirmDialog
-        open={confirmDeleteManga}
-        onOpenChange={setConfirmDeleteManga}
-        title={`Xóa truyện "${manga.title}"?`}
-        description={`Toàn bộ ${manga.chapterCount} chương, ${manga.pageCount.toLocaleString("vi-VN")} trang và ${formatBytes(manga.sizeBytes)} ảnh trên Cloudflare R2 sẽ bị xóa vĩnh viễn. Không thể hoàn tác.`}
-        confirmLabel="Xóa vĩnh viễn"
-        destructive
-        onConfirm={async () => {
-          try {
-            await deleteManga.mutateAsync(manga.id);
-            toast.success("Đã xóa truyện và toàn bộ dữ liệu liên quan.");
-            navigate("/library");
-          } catch (err) {
-            toastMutationError(err, "Xóa truyện thất bại.");
-          }
-        }}
-      />
-
-      <ConfirmDialog
-        open={deletingChapter !== null}
-        onOpenChange={(open) => !open && setDeletingChapter(null)}
-        title={`Xóa chương ${deletingChapter?.chapterNumber}?`}
-        description={`${deletingChapter?.pageCount ?? 0} trang ảnh trên R2 sẽ bị xóa vĩnh viễn cùng dữ liệu chương.`}
-        confirmLabel="Xóa chương"
-        destructive
-        onConfirm={async () => {
-          if (!deletingChapter) return;
-          try {
-            await deleteChapter.mutateAsync({ id: deletingChapter.id, mangaId });
-            toast.success("Đã xóa chương.");
-          } catch (err) {
-            toastMutationError(err, "Xóa chương thất bại.");
-          } finally {
-            setDeletingChapter(null);
-          }
-        }}
-      />
+      {/* Sticky bottom action (mobile): đọc ngay không cần cuộn lên đầu */}
+      {primaryAction() && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-[calc(3.75rem+env(safe-area-inset-bottom,0px))] z-20 px-3 md:hidden">
+          <div className="pointer-events-auto mx-auto max-w-md">{primaryAction()}</div>
+        </div>
+      )}
     </div>
+  );
+}
+
+function Description({ text }: { text: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const isLong = text.length > 280;
+  const display = expanded || !isLong ? text : `${text.slice(0, 280)}…`;
+  return (
+    <div className="max-w-3xl">
+      <p className="whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">
+        {display}
+      </p>
+      {isLong && (
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          className="mt-1 text-xs font-semibold text-primary hover:underline"
+          aria-expanded={expanded}
+        >
+          {expanded ? "Thu gọn" : "Xem thêm"}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function ChapterRow({
+  chapter,
+  mangaId,
+  isRead,
+  isCurrent,
+}: {
+  chapter: ChapterDto;
+  mangaId: string;
+  isRead: boolean;
+  isCurrent: boolean;
+}) {
+  const disabled = chapter.pageCount === 0;
+  return (
+    <li>
+      <a
+        href={disabled ? undefined : `#/reader/${mangaId}/${chapter.id}`}
+        className={cn(
+          "flex items-center gap-3 px-4 py-3 transition-colors",
+          disabled ? "cursor-not-allowed opacity-55" : "hover:bg-accent/40",
+          isCurrent && "bg-primary/8"
+        )}
+        aria-current={isCurrent ? "true" : undefined}
+        aria-label={
+          disabled
+            ? `Chương ${chapter.chapterNumber} — chưa có trang`
+            : `Đọc chương ${chapter.chapterNumber}`
+        }
+      >
+        <span
+          className={cn(
+            "w-12 shrink-0 font-mono text-sm font-bold tabular-nums sm:w-14",
+            isCurrent ? "text-primary" : isRead ? "text-muted-foreground/70" : "text-primary/90"
+          )}
+        >
+          {chapter.chapterNumber}
+        </span>
+        <div className="min-w-0 flex-1">
+          <p
+            className={cn(
+              "truncate text-sm font-medium",
+              isRead && !isCurrent && "text-muted-foreground/80"
+            )}
+          >
+            {chapter.title ?? `Chương ${chapter.chapterNumber}`}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            {chapter.pageCount > 0 ? (
+              <>
+                <span className="tabular-nums">{chapter.pageCount}</span> trang
+                <span className="opacity-40"> · </span>
+                {formatBytes(chapter.sizeBytes)}
+              </>
+            ) : (
+              <span className="text-amber-500">Chưa có trang</span>
+            )}
+          </p>
+        </div>
+        {isCurrent ? (
+          <span className="shrink-0 rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-bold text-primary">
+            Đang đọc
+          </span>
+        ) : isRead ? (
+          <span className="shrink-0 text-[10px] font-medium text-muted-foreground">Đã đọc</span>
+        ) : null}
+      </a>
+    </li>
   );
 }

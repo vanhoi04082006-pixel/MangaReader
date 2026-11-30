@@ -61,7 +61,7 @@ export function ChapterPagesDialog({ open, onOpenChange, mangaId, chapterId }: C
                 className="gap-2"
                 onClick={() => {
                   onOpenChange(false);
-                  navigate(`/upload?manga=${mangaId}&chapter=${chapterId}`);
+                  navigate(`/admin/upload?manga=${mangaId}&chapter=${chapterId}`);
                 }}
               >
                 <ImageUp className="h-4 w-4" />
@@ -82,7 +82,7 @@ export function ChapterPagesDialog({ open, onOpenChange, mangaId, chapterId }: C
                 className="gap-2"
                 onClick={() => {
                   onOpenChange(false);
-                  navigate(`/upload?manga=${mangaId}&chapter=${chapterId}`);
+                  navigate(`/admin/upload?manga=${mangaId}&chapter=${chapterId}`);
                 }}
               >
                 <ImageUp className="h-4 w-4" />

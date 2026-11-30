@@ -160,6 +160,28 @@ bun run dev                   # http://localhost:3000  (Windows: bun run dev:win
 
 ---
 
+### Dev offline không cần Supabase/R2 (mini-service sandbox)
+
+Muốn chạy UI local mà chưa có Supabase/R2 thật, repo có sẵn 2 mini-service thay thế:
+
+```bash
+# 1) PostgREST-compatible shim (SQLite) — mô phỏng subset Supabase REST app đang dùng
+cd mini-services/pgrst-shim && bun install && bun run dev   # :54321
+
+# 2) S3 storage local (s3rver — SigV4 presign như R2)
+cd mini-services/s3-storage && bun install && bun run dev   # :9000
+
+# 3) .env local: AUTH_PROVIDER=local, NEXT_PUBLIC_SUPABASE_URL=http://localhost:54321,
+#    R2_ENDPOINT=http://localhost:9000, R2 keys S3RVER/S3RVER, AUTH_SECRET (hex 64)
+
+# 4) Sinh dữ liệu demo (12 truyện — bìa + chương + trang) CHO SHIM LOCAL
+bun run scripts/seed-local-demo.ts        # --force để seed lại từ đầu
+```
+
+Script seed **chỉ ghi vào DB/bucket của shim local** (từ chối chạy nếu thiếu `mini-services/pgrst-shim/data/pgrst.db` hoặc s3rver không phản hồi) — không bao giờ đụng môi trường thật. Production vẫn dùng Supabase + R2 như cấu hình chuẩn.
+
+---
+
 ## 4. Cấu hình Supabase
 
 1. Tạo project tại [supabase.com](https://supabase.com) → lấy URL + keys ở **Project Settings > API**:

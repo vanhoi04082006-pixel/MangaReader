@@ -253,12 +253,24 @@ export function SingleUploadTab({
     if (initialChapterId) setChapterSelect(initialChapterId);
   }, [initialMangaId, initialChapterId]);
 
-  // Doi manga -> reset lua chon chuong + goi y so chuong moi
+  // Doi manga -> reset lua chon chuong + goi y so chuong moi.
+  // LUU Y: bỏ qua reset khi truyện đến từ deep-link có chapter= (giữ chương
+  // được chỉ định — effect này từng ghi đè NEW_CHAPTER làm mất deep-link).
+  const deepLinkedChapterRef = useRef<string | null>(initialChapterId);
+  const prevMangaRef = useRef<string | null>(null);
   useEffect(() => {
-    setChapterSelect(NEW_CHAPTER);
-    setNewChapterNumber(suggestNextChapterNumber((chaptersQuery.data?.items ?? []).map((c) => c.chapterNumber)));
+    const changedFrom = prevMangaRef.current;
+    prevMangaRef.current = mangaId;
+    if (!mangaId || changedFrom === mangaId) return;
+    setNewChapterNumber(
+      suggestNextChapterNumber((chaptersQuery.data?.items ?? []).map((c) => c.chapterNumber))
+    );
     setNewChapterTitle("");
-     
+    if (deepLinkedChapterRef.current) {
+      deepLinkedChapterRef.current = null; // tiêu thụ 1 lần — lần đổi sau reset bình thường
+      return;
+    }
+    setChapterSelect(NEW_CHAPTER);
   }, [mangaId, chaptersQuery.data]);
 
   // ---- buoc 2: nguon anh ----

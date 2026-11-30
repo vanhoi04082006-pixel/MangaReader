@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { BookOpen, Play, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -11,7 +11,23 @@ import { CoverImage } from "@/components/manga/cover-image";
 import { useHistory, useDeleteHistory, toastMutationError } from "@/hooks/queries";
 import { navigate, queryInt, updateRouteQuery, useHashRoute } from "@/lib/client/hash-router";
 import { formatRelativeTime } from "@/utils/format";
+import type { HistoryEntryDto } from "@/types";
 import { toast } from "sonner";
+
+/** Nhóm lịch sử theo mốc thời gian (Hôm nay / Hôm qua / Tuần này / Trước đó). */
+function timeGroup(iso: string): string {
+  const date = new Date(iso);
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const t = date.getTime();
+  if (t >= startOfToday) return "Hôm nay";
+  if (t >= startOfToday - 86_400_000) return "Hôm qua";
+  if (t >= startOfToday - 7 * 86_400_000) return "Tuần này";
+  if (t >= startOfToday - 30 * 86_400_000) return "Tháng này";
+  return "Trước đó";
+}
+
+const GROUP_ORDER = ["Hôm nay", "Hôm qua", "Tuần này", "Tháng này", "Trước đó"];
 
 export function HistoryView() {
   const route = useHashRoute();
@@ -24,23 +40,41 @@ export function HistoryView() {
   const setPage = (p: number) =>
     navigate(`/history${updateRouteQuery(route.query, { page: String(p) })}`, { replace: true });
 
+  // Kẹp trang khi tổng số trang giảm (xóa mục cuối của trang cuối) — tránh
+  // rơi vào trang trống hiển thị nhầm empty state "Chưa có lịch sử đọc"
+  const totalPages = data?.totalPages ?? 1;
+  useEffect(() => {
+    if (page > totalPages) setPage(Math.max(1, totalPages));
+  }, [totalPages, page]);
+
+  // Nhóm item theo mốc thời gian (giữ thứ tự mới nhất trước)
+  const groups = useMemo(() => {
+    const map = new Map<string, HistoryEntryDto[]>();
+    for (const item of data?.items ?? []) {
+      const key = timeGroup(item.readAt);
+      if (!map.has(key)) map.set(key, []);
+      map.get(key)!.push(item);
+    }
+    return GROUP_ORDER.filter((g) => map.has(g)).map((g) => ({ label: g, items: map.get(g)! }));
+  }, [data]);
+
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight">Lịch sử đọc</h1>
           <p className="mt-0.5 text-sm text-muted-foreground">
-            {data ? `${data.total.toLocaleString("vi-VN")} chương đã đọc` : "Đang tải..."}
+            {data ? `${data.total.toLocaleString("vi-VN")} chương đã đọc` : "Đang tải…"}
           </p>
         </div>
         {data && data.items.length > 0 && (
           <Button
             variant="outline"
             size="sm"
-            className="gap-2 text-destructive hover:text-destructive"
+            className="h-8 gap-1.5 rounded-full border-destructive/40 px-3 text-destructive hover:bg-destructive/10 hover:text-destructive"
             onClick={() => setConfirmClearAll(true)}
           >
-            <Trash2 className="h-4 w-4" />
+            <Trash2 className="h-3.5 w-3.5" aria-hidden />
             Xóa tất cả
           </Button>
         )}
@@ -52,7 +86,7 @@ export function HistoryView() {
           onRetry={() => void refetch()}
         />
       ) : isLoading ? (
-        <div className="space-y-3">
+        <div className="space-y-2">
           {Array.from({ length: 6 }).map((_, i) => (
             <Skeleton key={i} className="h-20 rounded-xl" />
           ))}
@@ -63,61 +97,72 @@ export function HistoryView() {
           title="Chưa có lịch sử đọc"
           description="Mở bất kỳ chương nào để bắt đầu — vị trí đọc sẽ được tự động lưu."
           action={
-            <Button className="gap-2" onClick={() => navigate("/library")}>
-              <BookOpen className="h-4 w-4" />
+            <Button className="gap-2 rounded-full" onClick={() => navigate("/library")}>
+              <BookOpen className="h-4 w-4" aria-hidden />
               Đến thư viện
             </Button>
           }
         />
       ) : data ? (
         <>
-          <ul className="divide-y rounded-xl border bg-card">
-            {data.items.map((h) => (
-              <li key={h.id} className="group flex items-center gap-3 p-3 sm:gap-4">
-                <button
-                  className="h-16 w-11 shrink-0 overflow-hidden rounded-md border bg-muted"
-                  onClick={() => navigate(`/manga/${h.mangaId}`)}
-                  aria-label={`Xem ${h.mangaTitle}`}
-                >
-                  <CoverImage src={h.coverUrl} alt={`Bìa ${h.mangaTitle}`} />
-                </button>
-                <div className="min-w-0 flex-1">
-                  <button
-                    className="block max-w-full truncate text-left text-sm font-semibold hover:text-primary"
-                    onClick={() => navigate(`/manga/${h.mangaId}`)}
-                  >
-                    {h.mangaTitle}
-                  </button>
-                  <p className="truncate text-xs text-muted-foreground">
-                    Chương {h.chapterNumber}
-                    {h.chapterTitle ? ` — ${h.chapterTitle}` : ""}
-                  </p>
-                  <p className="mt-0.5 text-xs text-muted-foreground">
-                    Đến trang {h.pageNumber}/{h.pageCount} · {formatRelativeTime(h.readAt)}
-                  </p>
-                </div>
-                <div className="flex shrink-0 items-center gap-1.5">
-                  <Button
-                    size="sm"
-                    className="h-8 gap-1.5 px-2.5 sm:px-3"
-                    onClick={() => navigate(`/reader/${h.mangaId}/${h.chapterId}?page=${h.pageNumber}`)}
-                  >
-                    <Play className="h-3.5 w-3.5" />
-                    <span className="hidden sm:inline">Đọc tiếp</span>
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                    onClick={() => setConfirmManga(h.mangaId)}
-                    aria-label="Xóa lịch sử truyện này"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
-                </div>
-              </li>
-            ))}
-          </ul>
+          {groups.map((group) => (
+            <section key={group.label} aria-label={`Lịch sử ${group.label.toLowerCase()}`}>
+              <h2 className="mb-2 px-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                {group.label}
+              </h2>
+              <ul className="divide-y overflow-hidden rounded-xl border bg-card">
+                {group.items.map((h) => (
+                  <li key={h.id} className="group flex items-center gap-3 p-3 sm:gap-4">
+                    <a
+                      href={`#/manga/${h.mangaId}`}
+                      className="h-[72px] w-12 shrink-0 overflow-hidden rounded-lg border bg-muted"
+                      aria-label={`Xem ${h.mangaTitle}`}
+                    >
+                      <CoverImage src={h.coverUrl} alt={`Bìa ${h.mangaTitle}`} />
+                    </a>
+                    <div className="min-w-0 flex-1">
+                      <a
+                        href={`#/manga/${h.mangaId}`}
+                        className="block max-w-full truncate text-left text-sm font-semibold hover:text-primary"
+                      >
+                        {h.mangaTitle}
+                      </a>
+                      <p className="truncate text-xs text-muted-foreground">
+                        Chương {h.chapterNumber}
+                        {h.chapterTitle ? ` — ${h.chapterTitle}` : ""}
+                      </p>
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        Đến trang <span className="tabular-nums">{h.pageNumber}</span>/
+                        <span className="tabular-nums">{h.pageCount}</span> ·{" "}
+                        {formatRelativeTime(h.readAt)}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <Button
+                        size="sm"
+                        className="h-8 gap-1.5 rounded-full px-3"
+                        onClick={() =>
+                          navigate(`/reader/${h.mangaId}/${h.chapterId}?page=${h.pageNumber}`)
+                        }
+                      >
+                        <Play className="h-3.5 w-3.5" aria-hidden />
+                        <span className="hidden sm:inline">Đọc tiếp</span>
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                        onClick={() => setConfirmManga(h.mangaId)}
+                        aria-label="Xóa lịch sử truyện này"
+                      >
+                        <Trash2 className="h-4 w-4" aria-hidden />
+                      </Button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
 
           {data.totalPages > 1 && (
             <Pagination page={page} totalPages={data.totalPages} onChange={setPage} />

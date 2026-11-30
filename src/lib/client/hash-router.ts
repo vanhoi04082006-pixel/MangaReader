@@ -50,11 +50,18 @@ function routeEquals(a: HashRoute, b: HashRoute): boolean {
 const ROUTE_EVENT = "routestate";
 
 if (typeof window !== "undefined") {
-  const h = window.history as History & { __routestatePatched?: boolean };
+  const h = window.history as History & {
+    __routestatePatched?: boolean;
+    __origReplaceState?: typeof History.prototype.replaceState;
+  };
   if (!h.__routestatePatched) {
     h.__routestatePatched = true;
     const origPush = h.pushState.bind(h);
     const origReplace = h.replaceState.bind(h);
+    // Giu method GỐC để sync query im lặng (không dispatch event — dùng cho
+    // ?page= của reader: tránh warning "useInsertionEffect must not schedule
+    // updates" khi gọi từ timer callback + tránh re-render router không cần)
+    h.__origReplaceState = origReplace;
     h.pushState = (...args) => {
       origPush(...args);
       window.dispatchEvent(new Event(ROUTE_EVENT));
@@ -118,6 +125,15 @@ export function updateRouteQuery(
   return qs ? `?${qs}` : "";
 }
 
+/** replaceState KHÔNG dispatch event — dùng sync ?page= im lặng (reader). */
+export function replaceRouteSilently(target: string) {
+  const h = window.history as History & {
+    __origReplaceState?: typeof History.prototype.replaceState;
+  };
+  if (h.__origReplaceState) h.__origReplaceState(null, "", target);
+  else window.history.replaceState(null, "", target);
+}
+
 export function goBack() {
   window.history.back();
 }
@@ -128,16 +144,8 @@ export function useRouteKey(): string {
   return useMemo(() => `${route.path}?${route.query.toString()}`, [route]);
 }
 
-/** Helper: lay gia tri so tu query */
+/** Helper: lay gia tri so tu query (luon >= 1 cho so trang) */
 export function queryInt(query: URLSearchParams, key: string, fallback: number): number {
   const v = parseInt(query.get(key) ?? "", 10);
-  return Number.isFinite(v) ? v : fallback;
-}
-
-/** Hook callback khi bam back — dung cho reader */
-export function useNavigationBlocker() {
-  return useCallback(() => {
-    if (window.history.length > 1) goBack();
-    else navigate("/");
-  }, []);
+  return Number.isFinite(v) && v >= 1 ? v : fallback;
 }

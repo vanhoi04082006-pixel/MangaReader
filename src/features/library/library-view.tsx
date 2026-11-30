@@ -5,7 +5,6 @@ import {
   Check,
   LayoutGrid,
   List,
-  Plus,
   Search,
   SlidersHorizontal,
   Tags,
@@ -25,13 +24,11 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EmptyState, ErrorState } from "@/components/common/states";
 import { Pagination } from "@/components/common/pagination";
-import { MangaGrid, MangaListRow } from "@/components/manga/manga-card";
-import {
-  useMangas,
-  useGenres,
-  type MangaFilters,
-} from "@/hooks/queries";
+import { FilterChip } from "@/components/common/filter-chip";
+import { MangaGrid, MangaListItem } from "@/components/manga/manga-card";
+import { useMangas, useGenres, type MangaFilters } from "@/hooks/queries";
 import { navigate, updateRouteQuery, useHashRoute, queryInt } from "@/lib/client/hash-router";
+import { MangaGridSkeleton } from "@/features/home/home-view";
 import type { MangaStatus } from "@/schemas";
 import { cn } from "@/lib/utils";
 
@@ -54,23 +51,10 @@ function statusLabel(value: string): string {
   return STATUS_OPTIONS.find((o) => o.value === value)?.label ?? value;
 }
 
-/** Chip bo loc dang ap dung — hien thi ro "Dang loc: X (n truyen)" + nut Xoa tung chip. */
-function FilterChip({ label, onRemove }: { label: string; onRemove: () => void }) {
-  return (
-    <span className="inline-flex max-w-full items-center gap-1 rounded-full border border-primary/35 bg-primary/10 py-0.5 pl-2.5 pr-1 text-xs font-medium text-primary">
-      <span className="truncate">{label}</span>
-      <button
-        type="button"
-        onClick={onRemove}
-        className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-primary/20"
-        aria-label={`Bỏ lọc: ${label}`}
-      >
-        <X className="h-3 w-3" />
-      </button>
-    </span>
-  );
-}
-
+/**
+ * Thư viện — màn hình đẹp và dễ dùng nhất của Reader App.
+ * Giữ nguyên toàn bộ hành vi lọc/tìm/sắp xếp theo URL (deep-link được).
+ */
 export function LibraryView({ favoritesOnly = false }: { favoritesOnly?: boolean }) {
   const route = useHashRoute();
   const [view, setView] = useState<"grid" | "list">("grid");
@@ -81,15 +65,13 @@ export function LibraryView({ favoritesOnly = false }: { favoritesOnly?: boolean
   const [searchInput, setSearchInput] = useState(routeSearch);
   const [prevRouteSearch, setPrevRouteSearch] = useState(routeSearch);
 
-  // Dong bo input khi query doi (back/forward) — derived state pattern
+  // Đồng bộ input khi query đổi (back/forward) — derived state pattern
   if (prevRouteSearch !== routeSearch) {
     setPrevRouteSearch(routeSearch);
     setSearchInput(routeSearch);
   }
 
-  const search = routeSearch;
-  // The loai da chon: doc `genres` (nhieu, phan tach dau phay) + `genre` (cu, 1
-  // the loai — giu tuong thich link deeplink cu).
+  // Thể loại đã chọn: hỗ trợ `genres` (nhiều) + `genre` (legacy deeplink)
   const genresParam = route.query.get("genres") ?? "";
   const legacyGenreParam = route.query.get("genre");
   const selectedGenres = useMemo(() => {
@@ -97,6 +79,7 @@ export function LibraryView({ favoritesOnly = false }: { favoritesOnly?: boolean
     if (legacyGenreParam && !list.includes(legacyGenreParam)) list.push(legacyGenreParam);
     return list;
   }, [genresParam, legacyGenreParam]);
+
   const status = (route.query.get("status") ?? "") as MangaStatus | "";
   const sort = (route.query.get("sort") ?? "createdAt") as MangaFilters["sort"];
   const order = (route.query.get("order") ?? "desc") as "asc" | "desc";
@@ -111,9 +94,8 @@ export function LibraryView({ favoritesOnly = false }: { favoritesOnly?: boolean
     setQuery({ genres: next.length ? next.join(",") : null, genre: null, page: null });
   };
 
-  // Desktop hiển thị 21 truyện/trang (7 cột x 3 hàng đều nhau)
   const filters: MangaFilters = {
-    search: search || undefined,
+    search: routeSearch || undefined,
     genres: selectedGenres.length ? selectedGenres : undefined,
     status: status || undefined,
     sort,
@@ -125,14 +107,13 @@ export function LibraryView({ favoritesOnly = false }: { favoritesOnly?: boolean
 
   const { data, isLoading, isError, error, refetch } = useMangas(filters);
   const { data: genresData } = useGenres();
-  const activeFilterCount = (search ? 1 : 0) + selectedGenres.length + (status ? 1 : 0);
+  const activeFilterCount = (routeSearch ? 1 : 0) + selectedGenres.length + (status ? 1 : 0);
 
   const onSearchSubmit = (value: string) => {
     setQuery({ search: value.trim() || null, page: null });
   };
 
-  // Trở về trang hợp lệ khi trang hiện tại vượt tổng trang
-  // (ví dụ đang ở trang sâu rồi lọc/bỏ lọc làm danh sách rút ngắn lại)
+  // Trở về trang hợp lệ khi danh sách rút ngắn sau khi lọc
   useEffect(() => {
     if (!data) return;
     if (data.items.length === 0 && data.totalPages > 0 && page > data.totalPages) {
@@ -141,23 +122,17 @@ export function LibraryView({ favoritesOnly = false }: { favoritesOnly?: boolean
   }, [data, page]);
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-extrabold tracking-tight">
-            {favoritesOnly ? "Truyện yêu thích" : "Thư viện"}
-          </h1>
-          <p className="mt-0.5 text-sm text-muted-foreground">
-            {data ? `${data.total.toLocaleString("vi-VN")} truyện` : "Đang tải..."}
-          </p>
-        </div>
-        <Button size="sm" className="gap-2" onClick={() => navigate("/upload")}>
-          <Plus className="h-4 w-4" />
-          Thêm truyện
-        </Button>
+    <div className="space-y-4">
+      <div>
+        <h1 className="text-2xl font-extrabold tracking-tight">
+          {favoritesOnly ? "Yêu thích" : "Thư viện"}
+        </h1>
+        <p className="mt-0.5 text-sm text-muted-foreground">
+          {data ? `${data.total.toLocaleString("vi-VN")} truyện` : "Đang tải…"}
+        </p>
       </div>
 
-      {/* Toolbar */}
+      {/* Toolbar: tìm kiếm + lọc + sắp xếp + đổi dạng xem */}
       <div className="flex flex-wrap items-center gap-2">
         <form
           className="relative min-w-0 flex-1 sm:max-w-xs"
@@ -166,12 +141,12 @@ export function LibraryView({ favoritesOnly = false }: { favoritesOnly?: boolean
             onSearchSubmit(searchInput);
           }}
         >
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
           <Input
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Tìm theo tên, tác giả..."
-            className="h-9 pl-9 pr-8"
+            placeholder="Tìm theo tên, tác giả…"
+            className="h-9 rounded-full border-transparent bg-muted/70 pl-9 pr-8 focus-visible:bg-background"
             aria-label="Tìm truyện"
           />
           {searchInput ? (
@@ -181,10 +156,10 @@ export function LibraryView({ favoritesOnly = false }: { favoritesOnly?: boolean
                 setSearchInput("");
                 onSearchSubmit("");
               }}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-              aria-label="Xóa"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-muted-foreground hover:text-foreground"
+              aria-label="Xóa tìm kiếm"
             >
-              <X className="h-4 w-4" />
+              <X className="h-3.5 w-3.5" aria-hidden />
             </button>
           ) : null}
         </form>
@@ -195,12 +170,11 @@ export function LibraryView({ favoritesOnly = false }: { favoritesOnly?: boolean
               variant="outline"
               size="sm"
               className={cn(
-                "h-9 gap-2",
-                selectedGenres.length > 0 && "border-primary/50 text-primary",
-                !favoritesOnly && "sm:min-w-32"
+                "h-9 gap-2 rounded-full",
+                selectedGenres.length > 0 && "border-primary/50 text-primary"
               )}
             >
-              <SlidersHorizontal className="h-4 w-4" />
+              <SlidersHorizontal className="h-4 w-4" aria-hidden />
               <span className="max-w-20 truncate sm:max-w-none">
                 {selectedGenres.length === 1
                   ? selectedGenres[0]
@@ -243,20 +217,20 @@ export function LibraryView({ favoritesOnly = false }: { favoritesOnly?: boolean
                       )
                     }
                   >
-                    {/* KHONG dung <Checkbox/> o day: Radix Checkbox render thanh
-                        <button> con trong <button> -> hydration error. Dung
-                        indicator thuan (multi-select toggle). */}
+                    {/* KHÔNG dùng <Checkbox/> lồng trong <button> (hydration error) — indicator thuần */}
                     <span
                       aria-hidden
                       className={cn(
                         "flex h-4 w-4 shrink-0 items-center justify-center rounded border",
-                        active ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/40"
+                        active
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-muted-foreground/40"
                       )}
                     >
                       {active && <Check className="h-3 w-3" />}
                     </span>
                     <span className="flex-1 truncate text-left">{g.name}</span>
-                    <span className="text-xs text-muted-foreground">{g.mangaCount}</span>
+                    <span className="text-xs tabular-nums text-muted-foreground">{g.mangaCount}</span>
                   </button>
                 );
               })}
@@ -268,7 +242,7 @@ export function LibraryView({ favoritesOnly = false }: { favoritesOnly?: boolean
           value={status || "all"}
           onValueChange={(v) => setQuery({ status: v === "all" ? null : v, page: null })}
         >
-          <SelectTrigger className="h-9 w-[125px] sm:w-[150px]">
+          <SelectTrigger className="h-9 w-[128px] rounded-full sm:w-[150px]" aria-label="Lọc trạng thái">
             <SelectValue placeholder="Trạng thái" />
           </SelectTrigger>
           <SelectContent>
@@ -287,7 +261,7 @@ export function LibraryView({ favoritesOnly = false }: { favoritesOnly?: boolean
             setQuery({ sort: s, order: o, page: null });
           }}
         >
-          <SelectTrigger className="h-9 w-[140px] sm:w-[190px]">
+          <SelectTrigger className="h-9 w-[140px] rounded-full sm:w-[190px]" aria-label="Sắp xếp">
             <SelectValue placeholder="Sắp xếp" />
           </SelectTrigger>
           <SelectContent>
@@ -304,18 +278,7 @@ export function LibraryView({ favoritesOnly = false }: { favoritesOnly?: boolean
           </SelectContent>
         </Select>
 
-        {activeFilterCount > 0 && (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="gap-1 text-muted-foreground hover:text-foreground"
-            onClick={() => navigate(favoritesOnly ? "/favorites" : "/library")}
-          >
-            <X className="h-3.5 w-3.5" />
-            Xóa lọc
-          </Button>
-        )}
-        <div className="ml-auto flex overflow-hidden rounded-lg border">
+        <div className="ml-auto flex overflow-hidden rounded-full border">
           <button
             className={cn(
               "flex h-9 w-9 items-center justify-center transition-colors",
@@ -323,8 +286,9 @@ export function LibraryView({ favoritesOnly = false }: { favoritesOnly?: boolean
             )}
             onClick={() => setView("grid")}
             aria-label="Xem dạng lưới"
+            aria-pressed={view === "grid"}
           >
-            <LayoutGrid className="h-4 w-4" />
+            <LayoutGrid className="h-4 w-4" aria-hidden />
           </button>
           <button
             className={cn(
@@ -333,159 +297,143 @@ export function LibraryView({ favoritesOnly = false }: { favoritesOnly?: boolean
             )}
             onClick={() => setView("list")}
             aria-label="Xem dạng danh sách"
+            aria-pressed={view === "list"}
           >
-            <List className="h-4 w-4" />
+            <List className="h-4 w-4" aria-hidden />
           </button>
         </div>
       </div>
 
-      {/* Tab chinh: Truyện / Thể loại */}
+      {/* Tab: Truyện / Thể loại */}
       <Tabs value={tab} onValueChange={(v) => setTab(v as "manga" | "genres")}>
         <TabsList>
           <TabsTrigger value="manga" className="gap-1.5">
-            <LayoutGrid className="h-4 w-4" />
+            <LayoutGrid className="h-4 w-4" aria-hidden />
             Truyện
           </TabsTrigger>
           <TabsTrigger value="genres" className="gap-1.5">
-            <Tags className="h-4 w-4" />
+            <Tags className="h-4 w-4" aria-hidden />
             Thể loại{selectedGenres.length > 0 ? ` (${selectedGenres.length})` : ""}
           </TabsTrigger>
         </TabsList>
 
-        {/* Tab TRUYEN — danh sach hien tai */}
-        <TabsContent value="manga" className="mt-4 space-y-5">
-      {/* Chip bo loc dang ap dung — hien ro "Dang loc: Harem (21)" de khong
-          lam nguoi dung hieu nham "chi con 21 truyen" khi thu vien co 96 */}
-      {activeFilterCount > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5" aria-label="Bộ lọc đang áp dụng">
-          {search ? (
-            <FilterChip
-              label={`Từ khóa: "${search}"`}
-              onRemove={() => setQuery({ search: null, page: null })}
-            />
-          ) : null}
-          {selectedGenres.map((g) => (
-            <FilterChip
-              key={g}
-              label={`Thể loại: ${g}`}
-              onRemove={() => setGenres(selectedGenres.filter((x) => x !== g))}
-            />
-          ))}
-          {status ? (
-            <FilterChip
-              label={`Trạng thái: ${statusLabel(status)}`}
-              onRemove={() => setQuery({ status: null, page: null })}
-            />
-          ) : null}
-          {activeFilterCount > 1 && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-6 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
-              onClick={() => navigate(favoritesOnly ? "/favorites" : "/library")}
-            >
-              <X className="h-3 w-3" />
-              Xóa tất cả lọc
-            </Button>
-          )}
-        </div>
-      )}
-
-      {/* Noi dung */}
-      {isError ? (
-        <ErrorState
-          message={(error as Error)?.message ?? "Không tải được thư viện."}
-          onRetry={() => void refetch()}
-        />
-      ) : isLoading ? (
-        view === "grid" ? (
-          <div className="grid grid-cols-2 gap-x-3 gap-y-5 min-[420px]:grid-cols-3 sm:gap-x-4 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7 2xl:grid-cols-7">
-            {Array.from({ length: 12 }).map((_, i) => (
-              <div key={i} className="space-y-2.5">
-                <Skeleton className="aspect-[2/3] rounded-xl" />
-                <Skeleton className="h-4 w-3/4" />
-                <Skeleton className="h-3 w-1/2" />
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {Array.from({ length: 8 }).map((_, i) => (
-              <Skeleton key={i} className="h-24 rounded-xl" />
-            ))}
-          </div>
-        )
-      ) : data && data.items.length === 0 ? (
-        <EmptyState
-          mascot={activeFilterCount > 0 ? "curious" : favoritesOnly ? "starstruck" : "sitting"}
-          title={
-            activeFilterCount > 0
-              ? "Không có truyện khớp bộ lọc"
-              : favoritesOnly
-                ? "Chưa có truyện yêu thích"
-                : "Thư viện đang trống"
-          }
-          description={
-            activeFilterCount > 0
-              ? "Thử bỏ bớt điều kiện lọc hoặc tìm với từ khóa khác."
-              : favoritesOnly
-                ? "Nhấn vào trái tim ở trang chi tiết truyện để thêm vào yêu thích."
-                : "Thêm nhiều truyện cùng lúc bằng cách chọn thư mục chứa các bộ truyện."
-          }
-          action={
-            activeFilterCount > 0 ? (
-              <Button variant="outline" onClick={() => navigate(favoritesOnly ? "/favorites" : "/library")}>
-                Xóa bộ lọc
-              </Button>
-            ) : !favoritesOnly ? (
-              <Button className="gap-2" onClick={() => navigate("/upload")}>
-                <Plus className="h-4 w-4" />
-                Thêm truyện
-              </Button>
-            ) : undefined
-          }
-        />
-      ) : data ? (
-        <>
-          {view === "grid" ? (
-            <MangaGrid mangas={data.items} />
-          ) : (
-            <div className="space-y-3">
-              {data.items.map((m, i) => (
-                <MangaListRow key={m.id} manga={m} index={i} />
+        {/* Tab TRUYỆN */}
+        <TabsContent value="manga" className="mt-4 space-y-4">
+          {activeFilterCount > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5" aria-label="Bộ lọc đang áp dụng">
+              {routeSearch ? (
+                <FilterChip
+                  label={`Từ khóa: "${routeSearch}"`}
+                  onRemove={() => setQuery({ search: null, page: null })}
+                />
+              ) : null}
+              {selectedGenres.map((g) => (
+                <FilterChip
+                  key={g}
+                  label={`Thể loại: ${g}`}
+                  onRemove={() => setGenres(selectedGenres.filter((x) => x !== g))}
+                />
               ))}
+              {status ? (
+                <FilterChip
+                  label={`Trạng thái: ${statusLabel(status)}`}
+                  onRemove={() => setQuery({ status: null, page: null })}
+                />
+              ) : null}
+              {activeFilterCount > 1 && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-6 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+                  onClick={() => navigate(favoritesOnly ? "/favorites" : "/library")}
+                >
+                  <X className="h-3 w-3" aria-hidden />
+                  Xóa tất cả lọc
+                </Button>
+              )}
             </div>
           )}
 
-          {/* Phan trang: Trước [nhập số] /N Sau */}
-          {data.totalPages > 1 && (
-            <Pagination
-              page={page}
-              totalPages={data.totalPages}
-              onChange={(p) => setQuery({ page: String(p) })}
+          {isError ? (
+            <ErrorState
+              message={(error as Error)?.message ?? "Không tải được thư viện."}
+              onRetry={() => void refetch()}
             />
-          )}
-        </>
-      ) : null}
-      </TabsContent>
+          ) : isLoading ? (
+            view === "grid" ? (
+              <MangaGridSkeleton />
+            ) : (
+              <div className="space-y-3">
+                {Array.from({ length: 8 }).map((_, i) => (
+                  <Skeleton key={i} className="h-24 rounded-xl" />
+                ))}
+              </div>
+            )
+          ) : data && data.items.length === 0 ? (
+            <EmptyState
+              mascot={activeFilterCount > 0 ? "curious" : favoritesOnly ? "starstruck" : "sitting"}
+              title={
+                activeFilterCount > 0
+                  ? "Không có truyện khớp bộ lọc"
+                  : favoritesOnly
+                    ? "Chưa có truyện yêu thích"
+                    : "Thư viện đang trống"
+              }
+              description={
+                activeFilterCount > 0
+                  ? "Thử bỏ bớt điều kiện lọc hoặc tìm với từ khóa khác."
+                  : favoritesOnly
+                    ? "Nhấn vào trái tim ở trang chi tiết truyện để thêm vào yêu thích."
+                    : "Thêm truyện từ khu vực quản trị — nhập hàng loạt chỉ bằng một thư mục."
+              }
+              action={
+                activeFilterCount > 0 ? (
+                  <Button variant="outline" onClick={() => navigate(favoritesOnly ? "/favorites" : "/library")}>
+                    Xóa bộ lọc
+                  </Button>
+                ) : undefined
+              }
+            />
+          ) : data ? (
+            <>
+              {view === "grid" ? (
+                <MangaGrid mangas={data.items} />
+              ) : (
+                <div className="space-y-3">
+                  {data.items.map((m) => (
+                    <MangaListItem key={m.id} manga={m} />
+                  ))}
+                </div>
+              )}
 
-      {/* Tab THE LOAI — tim kiem + chon nhieu the loai */}
-      <TabsContent value="genres" className="mt-4">
-        <GenrePicker
-          genres={genresData?.genres ?? []}
-          selected={selectedGenres}
-          onApply={(next) => {
-            setGenres(next);
-            setTab("manga");
-          }}
-        />
-      </TabsContent>
-    </Tabs>
+              {data.totalPages > 1 && (
+                <Pagination
+                  page={page}
+                  totalPages={data.totalPages}
+                  onChange={(p) => setQuery({ page: String(p) })}
+                />
+              )}
+            </>
+          ) : null}
+        </TabsContent>
+
+        {/* Tab THỂ LOẠI — chọn nhiều thể loại rồi áp dụng */}
+        <TabsContent value="genres" className="mt-4">
+          <GenrePicker
+            genres={genresData?.genres ?? []}
+            selected={selectedGenres}
+            onApply={(next) => {
+              setGenres(next);
+              setTab("manga");
+            }}
+          />
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
 
-/** Tab the loai: o tim kiem + chip the loai chon nhieu, nut ap dung bo loc. */
+/** Tab thể loại: tìm kiếm + chip chọn nhiều + áp dụng bộ lọc. */
 function GenrePicker({
   genres,
   selected,
@@ -512,22 +460,22 @@ function GenrePicker({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-0 flex-1 sm:max-w-xs">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
           <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Tìm thể loại..."
-            className="h-9 pl-9 pr-8"
+            placeholder="Tìm thể loại…"
+            className="h-9 rounded-full border-transparent bg-muted/70 pl-9 pr-8 focus-visible:bg-background"
             aria-label="Tìm thể loại"
           />
           {query ? (
             <button
               type="button"
               onClick={() => setQuery("")}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-muted-foreground hover:text-foreground"
               aria-label="Xóa"
             >
-              <X className="h-4 w-4" />
+              <X className="h-3.5 w-3.5" aria-hidden />
             </button>
           ) : null}
         </div>
@@ -536,11 +484,11 @@ function GenrePicker({
         </span>
         <div className="ml-auto flex gap-2">
           {draft.length > 0 && (
-            <Button variant="outline" size="sm" onClick={() => setDraft([])}>
+            <Button variant="outline" size="sm" className="h-9 rounded-full" onClick={() => setDraft([])}>
               Bỏ chọn
             </Button>
           )}
-          <Button size="sm" onClick={() => onApply(draft)}>
+          <Button size="sm" className="h-9 rounded-full" onClick={() => onApply(draft)}>
             Lọc truyện
           </Button>
         </div>
@@ -556,16 +504,16 @@ function GenrePicker({
                 type="button"
                 onClick={() => toggle(g.name)}
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-sm transition-colors",
+                  "press-feedback inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-sm transition-colors",
                   active
                     ? "border-primary bg-primary/15 font-medium text-primary"
                     : "bg-background text-foreground/80 hover:border-primary/40 hover:text-foreground"
                 )}
                 aria-pressed={active}
               >
-                {active && <Check className="h-3.5 w-3.5" />}
+                {active && <Check className="h-3.5 w-3.5" aria-hidden />}
                 {g.name}
-                <span className="font-mono text-[10px] text-muted-foreground">{g.mangaCount}</span>
+                <span className="font-mono text-[10px] tabular-nums text-muted-foreground">{g.mangaCount}</span>
               </button>
             );
           })}
