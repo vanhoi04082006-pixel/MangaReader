@@ -120,7 +120,12 @@ Review độc lập 100% diff `origin/main...feat/ui-ux-2.0` (69 file, +6.2k/−
 
 Không có P0/P1/P2. Xác minh độc lập: mọi route mutate đều qua `requireAdminMutation/Destructive` + `assertSameOrigin` (34 route file); CSRF nguyên vẹn (diff backend rỗng); cookie httpOnly/sameSite= lax/secure(prod); ZIP path traversal **không thể** (object key sinh server-side theo UUID + kiểm tra namespace + prefix + HeadObject verify); upload validation nhiều lớp (MIME allowlist, 100MB, Content-Length+Type ký vào presign, proxy đếm byte + hard abort, finalize verify); secret sạch trong git history; **production từ chối `AUTH_PROVIDER=local`** — xác minh thật bằng standalone server (login trả 500 `config_invalid` đúng thiết kế).
 
-Đã sửa 1 P3 security: `sourceUrl` javascript: scheme (mục 1). Còn lại P3 hardening (không sửa trong PR UI — đề xuất issue riêng): rate-limiter fail-open + fixed-window race; layer-2 session check là no-op ở PG (doc drift); gợi ý `__Host-` cookie prefix.
+Đã sửa 1 P3 security: `sourceUrl` javascript: scheme (mục 1). ~~Còn lại P3 hardening (không sửa trong PR UI — đề xuất issue riêng): rate-limiter fail-open + fixed-window race; layer-2 session check là no-op ở PG (doc drift); gợi ý `__Host-` cookie prefix.~~
+
+> **Cập nhật lượt 5 (2026-11-30): cả 3 mục P3 hardening còn lại ĐÃ SỬA** trong PR `feat/hardening-p3`:
+> - **fixed-window race**: hàm SQL atomic `rate_limit_hit()` (migration 0003, SECURITY DEFINER, chỉ service_role EXECUTE) + RPC-first + fallback client-side — hết cửa sổ race select→update. Fail-open được ghi rõ là LỰA CHỌN THIẾT KẾ (protection-in-depth, không phải lớp xác thực).
+> - **layer-2 session no-op → fail-closed thật**: `verifyActiveSession` khi DATABASE_URL=PG sẽ trích `session_id` từ JWT, query `auth.sessions` qua Prisma `$queryRaw` tham số hóa (timeout 3s, lỗi/thiếu claim → `unavailable` → TỪ CHỐI) — khớp lại hợp đồng tài liệu của `requireAdminDestructive` + runbook §5.
+> - **`__Host-` cookie prefix**: access = `__Host-tsundoku_at` (ép Secure + path=/ + không Domain), refresh = `__Secure-tsundoku_rt` (giữ path=/api/auth hẹp). Dev/test giữ tên cũ (http/NODE_ENV≠production).
 
 ## 7. Known Limitations (minh bạch, không bị che)
 
@@ -128,8 +133,8 @@ Không có P0/P1/P2. Xác minh độc lập: mọi route mutate đều qua `requ
 2. **3× `GET /api/chapters/:id/reader` mỗi lần mở chương ở dev mode** — xác minh giống hệt trên main (6 fetch/reload cả hai nhánh) → dev-only (Turbopack/dev-overlay), không tái hiện trên production build.
 3. S3rver mini-service chết khi `bun --hot` reload file → đã bỏ `--hot` + README (chỉ ảnh hưởng dev sandbox).
 4. Preview sandbox ngoài trình duyệt trong sandbox không load được ảnh presigned `localhost:9000` (giới hạn môi trường, đã ghi rõ từ đợt trước; production R2 không gặp).
-5. P3 deferred (đề xuất issue, không chặn): chapter search trong detail chỉ lọc trong trang hiện tại (50 mục); read-marks cap 100 mục; `MangaGridSkeleton` import chéo feature; rate-limiter atomic upsert.
-6. 409 Conflict khi xóa genre đang dùng: dialog giữ nguyên text "xóa an toàn" trong khi toast báo đang dùng (đã có từ trước, cosmetic).
+5. ~~P3 deferred (đề xuất issue, không chặn): chapter search trong detail chỉ lọc trong trang hiện tại (50 mục); read-marks cap 100 mục; `MangaGridSkeleton` import chéo feature; rate-limiter atomic upsert.~~ **→ ĐÃ SỬA HẾT (lượt 5, 2026-11-30):** chapter search chuyển sang server-side lọc TOÀN BỘ chương trước phân trang (endpoint `/api/mangas/:id/chapters` nhận `q`); read-marks bỏ cap 100 qua endpoint riêng `/api/mangas/:id/read-chapter-ids` (fetchAllRows không giới hạn); `MangaGridSkeleton` tách ra `components/manga/`; rate-limiter atomic (migration 0003 + RPC + fallback).
+6. ~~409 Conflict khi xóa genre đang dùng: dialog giữ nguyên text "xóa an toàn" trong khi toast báo đang dùng (đã có từ trước, cosmetic).~~ **→ ĐÃ SỬA (lượt 5):** dialog mô tả trung thực cả hai kết quả (chưa dùng → xóa được; đang dùng → bị chặn kèm cảnh báo).
 
 ## 8. Performance Audit (đo thật)
 

@@ -18,15 +18,24 @@
 // Ket qua module nay tra ve (khi DATABASE_URL = PostgreSQL):
 //   "active"      — session con ton tai, thuoc dung user, chua het han tuyet doi.
 //   "inactive"    — session DA BI XOA (logout) / user khong khop / het han.
-//   "unavailable" — khong xac minh duoc (loi DB, thieu claim...) ->
-//                   nguoi goi PHAI tu choi (FAIL CLOSED).
+//   "unavailable" — khong xac minh duoc (loi DB, thieu claim, timeout) ->
+//                   nguoi goi PHAI tu choi (FAIL CLOSED) — dung hop dong
+//                   tai lieu cua requireAdminDestructive (api.ts).
 //
 // Dev tren SQLite: khong co schema auth trong SQLite -> khong the kiem tra
 // auth.sessions; rely vao /auth/v1/user (da goi truoc do). Production voi
 // SQLite (cau hinh sai) -> "unavailable" (fail closed).
+//
+// TIMEOUT: truy van auth.sessions gioi han 3 giay (Promise.race) — chan
+// tinh trang thao tac pha hoai treo mai khi DB cham/khong den duoc. Qua
+// timeout -> "unavailable" (fail closed, ghi log [session-verify]).
 // =============================================================
 
+import { db } from "@/lib/db";
+
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const SESSION_QUERY_TIMEOUT_MS = 3_000;
 
 export type SessionLiveness = "active" | "inactive" | "unavailable";
 
@@ -86,20 +95,51 @@ function judgeRow(row: SessionRow | undefined, userId: string, hasNotAfter: bool
  * HOA (tagged template $queryRaw -> placeholder, khong ghep chuoi), KHONG
  * qua PostgREST cong khai. auth.sessions KHONG duoc expose cong khai.
  *
+ * Ket qua loi DB / timeout / thieu claim -> "unavailable" (FAIL CLOSED)
+ * — dung hop dong tai lieu: "Ket qua khong xac dinh duoc -> TU CHOI".
+ * Sau deploy Vercel, chu so huu phai xac minh auth.sessions doc duoc
+ * (runbook §5) — neu DATABASE_URL cau hinh dung (session pooler), truy van
+ * nay hoat dong binh thuong.
+ *
  * @param token    access token JWT (da duoc /auth/v1/user chap nhan truoc do)
  * @param userId   user id tra ve tu /auth/v1/user (danh tinh da xac thuc)
  */
 export async function verifyActiveSession(token: string, userId: string): Promise<SessionLiveness> {
   // Khi khong dung PostgreSQL (SQLite dev) hoac khong the ket noi DB
-  // (Vercel serverless khong TCP toi Supabase Postgres): rely vao
-  // /auth/v1/user (goi truoc do boi getSessionUserStrict) — GoTrue hien dai
-  // da kiem tra session_id against auth.sessions server-side.
+  // (cau hinh sai): rely vao /auth/v1/user (goi truoc do boi
+  // getSessionUserStrict) — GoTrue hien dai da kiem tra session_id
+  // against auth.sessions server-side. Production cau hinh SQLite
+  // (sai) -> fail closed.
   if (!usesPostgresDatabase()) {
     return process.env.NODE_ENV === "production" ? "unavailable" : "active";
   }
 
-  // Vercel serverless khong the ket noi TCP toi Supabase Postgres.
-  // GoTrue (/auth/v1/user, goi truoc do) da xac thuc session — rely vao do.
-  // Tra ve "active" de khong chan thao tac.
-  return "active";
+  // Trich session_id tu JWT (KHONG xac minh chu ky — danh tinh da den tu
+  // /auth/v1/user). Thieu claim -> khong xac minh duoc uy quyen -> fail closed.
+  const sessionId = extractSessionId(token);
+  if (!sessionId) {
+    console.error(
+      "[session-verify] access token thieu claim session_id (GoTrue cu/cau hinh khac) — tu choi thao tac (fail closed)."
+    );
+    return "unavailable";
+  }
+
+  try {
+    const rows = await Promise.race([
+      db.$queryRaw<SessionRow[]>`select user_id, not_after from auth.sessions where id = ${sessionId}::uuid limit 1`,
+      new Promise<never>((_, reject) =>
+        setTimeout(
+          () => reject(new Error(`auth.sessions query vuot ${SESSION_QUERY_TIMEOUT_MS}ms`)),
+          SESSION_QUERY_TIMEOUT_MS
+        )
+      ),
+    ]);
+    return judgeRow(rows[0], userId, true);
+  } catch (err) {
+    // Loi DB (khong den duoc Postgres / schema auth khac / timeout) —
+    // FAIL CLOSED theo hop dong: thao tac pha hoai bi tu choi, log ro nguyen nhan
+    // de chu so huu sua cau hinh DATABASE_URL (runbook §5).
+    console.error("[session-verify] khong doc duoc auth.sessions — TU CHOI (fail closed):", (err as Error)?.message);
+    return "unavailable";
+  }
 }

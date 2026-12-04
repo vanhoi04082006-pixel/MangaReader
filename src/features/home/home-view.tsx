@@ -7,6 +7,7 @@ import { SectionHeader } from "@/components/common/section-header";
 import { EmptyState } from "@/components/common/states";
 import { CoverImage } from "@/components/manga/cover-image";
 import { MangaGrid } from "@/components/manga/manga-card";
+import { MangaGridSkeleton } from "@/components/manga/manga-grid-skeleton";
 import { useDashboard, useGenres, useMangas } from "@/hooks/queries";
 import { navigate } from "@/lib/client/hash-router";
 import { useAuthStore } from "@/store/auth-store";
@@ -270,20 +271,6 @@ export function HomeView() {
           ) : null}
         </>
       )}
-    </div>
-  );
-}
-
-export function MangaGridSkeleton() {
-  return (
-    <div className="grid grid-cols-2 gap-x-3 gap-y-4 min-[420px]:grid-cols-3 sm:gap-x-4 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7">
-      {Array.from({ length: 12 }).map((_, i) => (
-        <div key={i} className="space-y-2">
-          <Skeleton className="aspect-[2/3] rounded-xl" />
-          <Skeleton className="h-3.5 w-3/4" />
-          <Skeleton className="h-3 w-1/2" />
-        </div>
-      ))}
     </div>
   );
 }

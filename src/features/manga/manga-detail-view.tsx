@@ -29,7 +29,7 @@ import {
 } from "@/hooks/queries";
 import { api } from "@/lib/client/api";
 import { navigate } from "@/lib/client/hash-router";
-import type { Paginated, HistoryEntryDto, ChapterDto } from "@/types";
+import type { ChapterDto } from "@/types";
 import { formatBytes, formatRelativeTime } from "@/utils/format";
 import { cn } from "@/lib/utils";
 
@@ -38,20 +38,17 @@ import { cn } from "@/lib/utils";
 // Không chứa công cụ CRUD quản trị (nằm ở #/admin/mangas/:id).
 // =============================================================
 
-/** Đánh dấu chương đã đọc từ lịch sử THẬT (100 mục gần nhất). */
+/** Đánh dấu chương đã đọc từ lịch sử THẬT — endpoint riêng theo truyện,
+ *  KHÔNG cap 100 mục như /api/history (chương đã đọc cũ không mất dấu).
+ *  Query key nằm dưới prefix ["history"] để invalidateHistory()
+ *  (gọi sau khi lưu tiến độ ở reader) tự refresh dấu đã đọc. */
 function useReadChapterIds(mangaId: string): Set<string> {
   const { data } = useQuery({
-    queryKey: ["history", "read-marks", 1, 100],
-    queryFn: () => api.get<Paginated<HistoryEntryDto>>("/api/history?page=1&pageSize=100"),
+    queryKey: ["history", "read-chapter-ids", mangaId],
+    queryFn: () => api.get<{ chapterIds: string[] }>(`/api/mangas/${mangaId}/read-chapter-ids`),
     staleTime: 60_000,
   });
-  return useMemo(() => {
-    const set = new Set<string>();
-    for (const h of data?.items ?? []) {
-      if (h.mangaId === mangaId) set.add(h.chapterId);
-    }
-    return set;
-  }, [data, mangaId]);
+  return useMemo(() => new Set(data?.chapterIds ?? []), [data]);
 }
 
 function MangaDetailSkeleton() {
@@ -84,11 +81,25 @@ export function MangaDetailView({ mangaId }: { mangaId: string }) {
   const [chapterSort, setChapterSort] = useState<"asc" | "desc">("desc");
   const [chapterPage, setChapterPage] = useState(1);
   const [chapterSearch, setChapterSearch] = useState("");
+
+  // Debounce từ khóa tìm kiếm (tránh bắn request mỗi phím gõ)
+  const [chapterSearchDebounced, setChapterSearchDebounced] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => setChapterSearchDebounced(chapterSearch), 300);
+    return () => clearTimeout(t);
+  }, [chapterSearch]);
+
+  // Tìm kiếm TOÀN BỘ chương server-side: reset về trang 1 khi từ khóa/thứ tự đổi
+  useEffect(() => {
+    setChapterPage(1);
+  }, [chapterSearchDebounced, chapterSort]);
+
   const { data: chaptersData, isLoading: chaptersLoading } = useChapters(
     mangaId,
     chapterSort,
     chapterPage,
-    50
+    50,
+    chapterSearchDebounced
   );
 
   // Reset trạng thái danh sách chương khi đổi truyện (hash-edit giữa 2 truyện
@@ -137,15 +148,9 @@ export function MangaDetailView({ mangaId }: { mangaId: string }) {
       ? Math.min(100, (manga.progress.pageNumber / manga.progress.pageCount) * 100)
       : 0;
 
-  // Lọc chương theo từ khóa (số chương hoặc tiêu đề)
-  const q = chapterSearch.trim().toLowerCase();
-  const visibleChapters = (chaptersData?.items ?? []).filter((c) => {
-    if (!q) return true;
-    return (
-      c.chapterNumber.toLowerCase().includes(q) ||
-      (c.title ?? "").toLowerCase().includes(q)
-    );
-  });
+  // Tìm kiếm đã lọc SERVER-SIDE (toàn bộ chương của truyện, không chỉ
+  // trang hiện tại) — items là kết quả đã khớp từ khóa + phân trang đúng.
+  const visibleChapters = chaptersData?.items ?? [];
 
   const primaryAction = () => {
     if (manga.chapterCount === 0) return null;

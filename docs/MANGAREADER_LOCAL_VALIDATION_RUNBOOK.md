@@ -84,7 +84,17 @@ SQL Editor → Download backup. *(Nếu project mới chưa có dữ liệu: b�
 
 ### Bước 2.2 — Chạy migration
 
-Supabase Dashboard → **SQL Editor** → dán toàn bộ nội dung `supabase/migrations/0001_init.sql` → **Run**.
+Supabase Dashboard → **SQL Editor** → chạy **LẦN LƯỢT theo thứ tự** các file trong
+`supabase/migrations/` (mỗi file một lần Run):
+
+| File | Nội dung |
+|---|---|
+| `0001_init.sql` | 12 bảng + RLS admin-only + `app_config.admin_user_id` seed |
+| `0002_manga_source_url.sql` | cột `mangas.source_url` (metadata nguồn truyện) |
+| `0003_rate_limit_atomic.sql` | hàm SQL `rate_limit_hit()` atomic (race fixed-window); chỉ `service_role` được EXECUTE |
+
+> 0003 không bắt buộc áp song song với code (app tự fallback logic client-side khi
+> hàm chưa có), nhưng **nên áp** để có đếm rate-limit chính xác tuyệt đối.
 
 Kết quả kỳ vọng: 12 bảng (`profiles`, `mangas`, `chapters`, `pages`, `genres`,
 `manga_genres`, `favorites`, `reading_progress`, `reading_history`, `storage_objects`,
