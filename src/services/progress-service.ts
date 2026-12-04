@@ -3,6 +3,7 @@
 // =============================================================
 
 import { supabase } from "@/lib/supabase";
+import { fetchAllRows } from "@/lib/postgrest-chunk";
 import type { ProgressInput } from "@/schemas";
 import type { ContinueReadingItemDto, HistoryEntryDto, Paginated } from "@/types";
 
@@ -120,4 +121,26 @@ export async function deleteHistoryForManga(userId: string, mangaId: string) {
 
 export async function clearHistory(userId: string) {
   await supabase.from("reading_history").delete().eq("user_id", userId);
+}
+
+// -------------------------------------------------------------
+// Đánh dấu "Đã đọc" cho 1 truyện — dùng ở chi tiết truyện.
+// Endpoint riêng (không tái dùng /api/history pageSize<=100): badge
+// "Đã đọc" trước đây dựa trên 100 mục lịch sử gần nhất → truyện có
+// nhiều chương đã đọc hơn thì các chương cũ mất dấu. Truy vấn trực
+// tiếp theo (user_id, manga_id) — fetchAllRows chống giới hạn ~1000
+// dòng/lần của PostgREST (không cap ố lượng).
+// -------------------------------------------------------------
+export async function listReadChapterIds(userId: string, mangaId: string): Promise<string[]> {
+  const rows = await fetchAllRows<{ chapter_id: string }>(
+    (from, to) =>
+      supabase
+        .from("reading_history")
+        .select("chapter_id")
+        .eq("user_id", userId)
+        .eq("manga_id", mangaId)
+        .range(from, to),
+    "đánh dấu đã đọc"
+  );
+  return rows.map((r) => r.chapter_id);
 }
