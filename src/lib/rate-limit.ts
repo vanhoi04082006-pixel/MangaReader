@@ -3,6 +3,17 @@
 //
 // Dung Supabase PostgREST (HTTP) thay vi Prisma TCP, de tuong thich
 // voi Vercel serverless (chi cho phep outbound HTTP).
+//
+// ATOMIC (migration 0003): uu tien ham SQL rate_limit_hit() —
+// upsert + tang dem trong MOT statement (khong con race
+// select->update cua fixed window). Neu ham chua duoc ap (dev shim
+// khong co RPC, hoac chu so huu chua chay migration 0003) thi tu
+// fallback ve logic client-side duoi day.
+//
+// FAIL-OPEN (lua chon thiet ke): khi DB khong phan hoi, rate limit
+// cho phep qua de khong lam chet ca app — day la protection-in-depth
+// chong brute-force, KHONG phai lop xac thuc. Cac endpoint auth
+// (login/refresh) van tu choi o buoc xac thuc chinh khi DB that bai.
 // =============================================================
 
 import { supabase } from "@/lib/supabase";
@@ -40,6 +51,31 @@ function failOpen(windowStart: number): RateLimitResult {
 export async function hitRateLimit(key: string, limit: number, windowMs: number): Promise<RateLimitResult> {
   const windowStart = windowStartFor(windowMs);
   const windowDate = new Date(windowStart).toISOString();
+
+  // ƯU TIÊN hàm SQL atomic (migration 0003): upsert + increment trong
+  // MỘT statement server-side — triệt tiêu cửa sổ race select→update
+  // của fixed-window (2 request đồng thời cùng cửa sổ trước đây đều
+  // thấy "chưa có row" → double insert → đếm sai).
+  try {
+    const { data, error } = await supabase.rpc("rate_limit_hit", {
+      p_key: key,
+      p_window_start: windowDate,
+    });
+    if (!error && typeof data === "number") {
+      void sweepOldWindows().catch(() => undefined);
+      return {
+        allowed: data <= limit,
+        count: data,
+        windowStart,
+        retryAfterMs: windowStart + windowMs - Date.now(),
+      };
+    }
+    // Lỗi RPC (hàm chưa áp — migration 0003 chưa chạy, hoặc môi trường
+    // dev pgrst-shim không có RPC) → fallback logic client-side dưới đây.
+  } catch {
+    // Lỗi mạng/lỗi bất ngờ → fallback client-side (như cũ).
+  }
+
   let count: number;
 
   try {
