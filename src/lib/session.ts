@@ -4,8 +4,16 @@
 // - Local mode: JWT HMAC tu sign (CHI development — production fail closed)
 // API routes goi requireUser()/requireAdmin() de xac thuc moi request.
 //
-// Cookie names (tsundoku_*) la identifier noi dai (persistent) —
-// giu nguyen de khong mat session nguoi dung da dang nhap.
+// COOKIE PREFIX (hardening, production only):
+// - Access cookie: "__Host-tsundoku_at" — __Host- ép Secure + path=/ +
+//   KHÔNG Domain attribute (chống subdomain injection / cookie tossing).
+// - Refresh cookie: "__Secure-tsundoku_rt" — dùng __Secure- (không dùng
+//   __Host- vì refresh cookie CẦN path=/api/auth để thu hẹp phạm vi gửi
+//   — __Host- cấm path khác /).
+// - Dev (http, NODE_ENV=development): giữ tên cũ (tsundoku_*) — __Host-/
+//   __Secure- yêu cầu Secure flag chỉ hợp lệ trên HTTPS.
+// Tên đổi theo môi trường tại module load (NODE_ENV ổn định mỗi runtime)
+// nên mọi nơi đọc/ghi/xóa cookie đều đồng bộ tự động.
 // =============================================================
 
 import crypto from "node:crypto";
@@ -15,8 +23,13 @@ import { getEnv, type AuthProvider } from "@/lib/env";
 import { sbGetUser, SupabaseAuthError } from "@/lib/supabase-auth";
 import { verifyActiveSession } from "@/lib/session-verify";
 
-export const ACCESS_COOKIE = "tsundoku_at";
-export const REFRESH_COOKIE = "tsundoku_rt";
+const IS_PROD_RUNTIME = process.env.NODE_ENV === "production";
+
+// Access cookie: __Host- (prod) — ép Secure, path=/, không Domain.
+export const ACCESS_COOKIE = IS_PROD_RUNTIME ? "__Host-tsundoku_at" : "tsundoku_at";
+// Refresh cookie: __Secure- (prod) — giữ được path=/api/auth (hẹp hơn /).
+export const REFRESH_COOKIE = IS_PROD_RUNTIME ? "__Secure-tsundoku_rt" : "tsundoku_rt";
+// Local cookie: chỉ dev (http) — không prefix.
 export const LOCAL_COOKIE = "tsundoku_session";
 
 export interface SessionUser {
