@@ -167,6 +167,9 @@ export const chapterListQuerySchema = z.object({
   sort: z.enum(["asc", "desc"]).default("desc"),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(200).default(100),
+  // Tìm kiếm TOÀN BỘ chương (server-side, trước khi phân trang) —
+  // khớp số chương hoặc tiêu đề (case-insensitive, substring).
+  q: z.string().trim().max(100).default(""),
 });
 
 export const historyQuerySchema = z.object({

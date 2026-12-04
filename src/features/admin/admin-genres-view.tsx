@@ -150,7 +150,7 @@ export function AdminGenresView() {
           if (!open) setPendingDelete(null);
         }}
         title={`Xóa thể loại "${pendingDelete?.name ?? ""}"?`}
-        description="Thể loại này chưa được truyện nào sử dụng nên xóa an toàn. Danh mục mặc định sẽ không tự tạo lại (chỉ seed lần đầu)."
+        description="Nếu thể loại chưa được truyện nào sử dụng, nó sẽ bị xóa vĩnh viễn (danh mục mặc định không tự tạo lại — chỉ seed lần đầu). Thể loại đang được truyện sử dụng sẽ bị hệ thống chặn kèm cảnh báo."
         confirmLabel="Xóa thể loại"
         destructive
         onConfirm={doDelete}

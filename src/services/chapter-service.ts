@@ -14,6 +14,7 @@ import {
   invalidateStorageUsageCache,
 } from "@/services/storage-service";
 import { chunkKeysForUrl, chunkedSelectIn, chunkedUpdate, fetchAllRows } from "@/lib/postgrest-chunk";
+import { naturalCompare } from "@/utils/natural-sort";
 import { MAX_FILE_SIZE } from "@/schemas";
 import type { ChapterCreateInput, ChapterUpdateInput, PagesFinalizeInput } from "@/schemas";
 import type { ChapterDto, ReaderPayloadDto, PageDto, Paginated } from "@/types";
@@ -42,12 +43,40 @@ export async function listChapters(
   mangaId: string,
   sort: "asc" | "desc",
   page: number,
-  pageSize: number
+  pageSize: number,
+  q = ""
 ): Promise<Paginated<ChapterDto>> {
   // Phân trang theo NATURAL ORDER của số chương (không dùng created_at):
   // import chương lệch thứ tự (vd ch 7 trước ch 2) không làm sai
   // "mới nhất" / trang / chương đầu. getChapterOrder đã natural-sort.
-  const order = await getChapterOrder(mangaId);
+  let order = await getChapterOrder(mangaId);
+
+  // Tìm kiếm TOÀN BỘ chương (server-side): lọc THEO TỪ KHÓA trước khi phân
+  // trang — tìm "ch 57" khớp cả khi chương nằm ngoài trang hiện tại (lọc
+  // client cũ chỉ quét trong 50 mục của trang đang xem).
+  const query = q.trim().toLowerCase();
+  if (query) {
+    // Cần title để khớp từ khóa — quét toàn bộ chương của truyện qua range
+    // pagination (fetchAllRows chống giới hạn ~1000 dòng/lần của PostgREST).
+    const rows = await fetchAllRows<{ id: string; chapter_number: string; title: string | null }>(
+      (from, to) =>
+        supabase
+          .from("chapters")
+          .select("id, chapter_number, title")
+          .eq("manga_id", mangaId)
+          .range(from, to),
+      "tìm kiếm chương"
+    );
+    order = rows
+      .filter(
+        (r) =>
+          String(r.chapter_number ?? "").toLowerCase().includes(query) ||
+          (r.title ?? "").toLowerCase().includes(query)
+      )
+      .sort((a, b) => naturalCompare(String(a.chapter_number), String(b.chapter_number)))
+      .map((r) => ({ id: r.id, chapterNumber: String(r.chapter_number) }));
+  }
+
   if (sort === "desc") order.reverse();
   const total = order.length;
 

@@ -14,7 +14,7 @@ export const GET = withErrorHandling<Ctx>(async (req, ctx) => {
   await requireAdmin(req);
   const { id } = await ctx.params;
   const query = parseQuery(req, chapterListQuerySchema);
-  const result = await listChapters(id, query.sort, query.page, query.pageSize);
+  const result = await listChapters(id, query.sort, query.page, query.pageSize, query.q);
   return ok(result);
 });
 

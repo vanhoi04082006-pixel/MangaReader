@@ -28,7 +28,7 @@ import { FilterChip } from "@/components/common/filter-chip";
 import { MangaGrid, MangaListItem } from "@/components/manga/manga-card";
 import { useMangas, useGenres, type MangaFilters } from "@/hooks/queries";
 import { navigate, updateRouteQuery, useHashRoute, queryInt } from "@/lib/client/hash-router";
-import { MangaGridSkeleton } from "@/features/home/home-view";
+import { MangaGridSkeleton } from "@/components/manga/manga-grid-skeleton";
 import type { MangaStatus } from "@/schemas";
 import { cn } from "@/lib/utils";
 
