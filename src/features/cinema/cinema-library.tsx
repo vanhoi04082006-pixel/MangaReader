@@ -99,26 +99,37 @@ export function CinemaLibrary() {
             onClick={() => { setGenre(""); setPage(1); }}
             aria-pressed={!genre}
             className={cn(
-              "press-feedback rounded-full border px-3 py-1.5 text-sm font-medium transition-colors",
+              "press-feedback rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
               !genre ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-muted-foreground hover:text-foreground"
             )}
           >
             Tất cả
           </button>
-          {(genres.data?.items ?? []).map((g) => (
-            <button
-              key={g.id}
-              type="button"
-              onClick={() => { setGenre(genre === g.name ? "" : g.name); setPage(1); }}
-              aria-pressed={genre === g.name}
-              className={cn(
-                "press-feedback rounded-full border px-3 py-1.5 text-sm font-medium transition-colors",
-                genre === g.name ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-muted-foreground hover:text-foreground"
-              )}
-            >
-              {g.name}
-            </button>
-          ))}
+          {(genres.data?.items ?? []).map((g) => {
+            const active = genre === g.name;
+            return (
+              <button
+                key={g.id}
+                type="button"
+                onClick={() => { setGenre(active ? "" : g.name); setPage(1); }}
+                aria-pressed={active}
+                className={cn(
+                  "press-feedback inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
+                  active ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-muted-foreground hover:text-foreground"
+                )}
+              >
+                {g.name}
+                {(g.seriesCount ?? 0) > 0 ? (
+                  <span className={cn(
+                    "rounded-full px-1.5 text-[10px] font-semibold tabular-nums",
+                    active ? "bg-white/25 text-primary-foreground" : "bg-muted text-muted-foreground"
+                  )}>
+                    {g.seriesCount}
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
         </div>
       </div>
 

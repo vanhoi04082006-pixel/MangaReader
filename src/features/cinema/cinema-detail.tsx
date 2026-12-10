@@ -98,7 +98,14 @@ export function CinemaDetail({ seriesId }: { seriesId: string }) {
               {s.releaseYear && <Badge variant="outline">{s.releaseYear}</Badge>}
               <span className="text-sm text-muted-foreground">{episodes.length} tập</span>
               {s.genres.map((g) => (
-                <Badge key={g} variant="outline">{g}</Badge>
+                <a
+                  key={g}
+                  href={`#/cinema/library?genre=${encodeURIComponent(g)}`}
+                  className="press-feedback rounded-full border bg-card px-2.5 py-0.5 text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
+                  title={`Xem phim thể loại ${g}`}
+                >
+                  {g}
+                </a>
               ))}
             </div>
             {s.description && <p className="mt-3 max-w-2xl whitespace-pre-line text-sm leading-relaxed text-foreground/90">{s.description}</p>}
