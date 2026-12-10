@@ -52,12 +52,16 @@ export function PosterCard({ series }: { series: VideoSeriesDto }) {
   );
 }
 
-/** Nhan tap khong lap tu: tieu de mac dinh "Tap N" thi chi hien "Tap N", khong "Tap N — Tap N". */
-export function episodeLabel(episodeNumber: string, title?: string | null): string {
+/**
+ * Ten tap theo dinh dang "<Ten bo> - Tap N" (vd "Sister Breeder - Tập 1").
+ * Tieu de rieng (neu co, khac mac dinh "Tap N") duoc noi them sau dau " — ".
+ */
+export function episodeLabel(episodeNumber: string, title?: string | null, seriesTitle?: string | null): string {
   const base = `Tập ${episodeNumber}`;
+  const head = seriesTitle?.trim() ? `${seriesTitle.trim()} - ${base}` : base;
   const t = title?.trim();
-  if (!t || t.toLowerCase() === base.toLowerCase()) return base;
-  return `${base} — ${t}`;
+  if (!t || t.toLowerCase() === base.toLowerCase() || t.toLowerCase() === head.toLowerCase()) return head;
+  return `${head} — ${t}`;
 }
 
 export function formatDuration(sec: number | null | undefined): string {
@@ -76,7 +80,7 @@ export function EpisodeCard({
   episode: VideoEpisodeDto;
   watchedPercent?: number;
 }) {
-  const label = episodeLabel(episode.episodeNumber, episode.title);
+  const label = episodeLabel(episode.episodeNumber, episode.title, episode.seriesTitle);
   return (
     <a
       href={`#/cinema/watch/${episode.seriesId}/${episode.id}`}

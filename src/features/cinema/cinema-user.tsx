@@ -90,9 +90,9 @@ export function CinemaAccount() {
           <div className="scrollbar-none -mx-3 flex snap-x gap-3 overflow-x-auto px-3 pb-1 sm:-mx-4 sm:px-4 md:mx-0 md:px-0">
             {cont.map((item) => (
               <a key={item.episodeId} href={`#/cinema/watch/${item.seriesId}/${item.episodeId}`} className="press-feedback group w-60 shrink-0 snap-start">
-                <div className="relative aspect-video overflow-hidden rounded-lg border border-border bg-muted">
+                <div className="relative aspect-video overflow-hidden rounded-lg border border-border bg-black">
                   {(item.thumbnailUrl || item.coverUrl) && (
-                    <img src={item.thumbnailUrl || item.coverUrl || ""} alt="" loading="lazy" className="h-full w-full object-cover" />
+                    <img src={item.thumbnailUrl || item.coverUrl || ""} alt="" loading="lazy" className="h-full w-full object-contain" />
                   )}
                   <span className="absolute inset-x-0 bottom-0 h-1.5 bg-white/20">
                     <span className="block h-full bg-primary" style={{ width: `${Math.min(100, item.percent)}%` }} />
@@ -103,9 +103,9 @@ export function CinemaAccount() {
                     </span>
                   </span>
                 </div>
-                <p className="mt-1.5 line-clamp-1 text-sm font-semibold group-hover:text-primary">{item.title}</p>
+                <p className="mt-1.5 line-clamp-1 text-sm font-semibold group-hover:text-primary">{item.title} - Tập {item.episodeNumber}</p>
                 <p className="truncate text-xs text-muted-foreground">
-                  Tập {item.episodeNumber} · còn {formatDuration(Math.max(0, item.durationSec - item.positionSec))}
+                  còn {formatDuration(Math.max(0, item.durationSec - item.positionSec))}
                 </p>
               </a>
             ))}
@@ -139,19 +139,18 @@ export function CinemaAccount() {
             {hist.slice(0, 5).map((item) => (
               <li key={item.id}>
                 <a href={`#/cinema/watch/${item.seriesId}/${item.episodeId}`} className="flex items-center gap-3 p-3 transition-colors hover:bg-accent/50">
-                  <span className="relative h-12 w-20 shrink-0 overflow-hidden rounded-md bg-muted">
+                  <span className="relative h-12 w-20 shrink-0 overflow-hidden rounded-md bg-black">
                     {item.thumbnailUrl ? (
-                      <img src={item.thumbnailUrl} alt="" loading="lazy" className="h-full w-full object-cover" />
+                      <img src={item.thumbnailUrl} alt="" loading="lazy" className="h-full w-full object-contain" />
                     ) : (
                       <span className="flex h-full items-center justify-center"><Clapperboard className="h-4 w-4 text-muted-foreground" aria-hidden /></span>
                     )}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-semibold">{item.title}</span>
-                    <span className="block truncate text-xs text-muted-foreground">
-                      Tập {item.episodeNumber}
-                      {item.episodeTitle ? ` — ${item.episodeTitle}` : ""}
-                    </span>
+                    <span className="block truncate text-sm font-semibold">{item.title} - Tập {item.episodeNumber}</span>
+                    {item.episodeTitle && item.episodeTitle.toLowerCase() !== `tập ${item.episodeNumber}` ? (
+                      <span className="block truncate text-xs text-muted-foreground">{item.episodeTitle}</span>
+                    ) : null}
                   </span>
                   <span className="shrink-0 text-[11px] text-muted-foreground">{formatDateTime(item.watchedAt)}</span>
                 </a>
@@ -184,19 +183,18 @@ export function CinemaHistory() {
           {items.map((item) => (
             <li key={item.id}>
               <a href={`#/cinema/watch/${item.seriesId}/${item.episodeId}`} className="flex items-center gap-3 p-3 transition-colors hover:bg-accent/50">
-                <span className="relative h-14 w-24 shrink-0 overflow-hidden rounded-md bg-muted sm:h-16 sm:w-28">
+                <span className="relative h-14 w-24 shrink-0 overflow-hidden rounded-md bg-black sm:h-16 sm:w-28">
                   {item.thumbnailUrl ? (
-                    <img src={item.thumbnailUrl} alt="" loading="lazy" className="h-full w-full object-cover" />
+                    <img src={item.thumbnailUrl} alt="" loading="lazy" className="h-full w-full object-contain" />
                   ) : (
                     <span className="flex h-full items-center justify-center"><Clapperboard className="h-5 w-5 text-muted-foreground" aria-hidden /></span>
                   )}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-semibold">{item.title}</span>
+                  <span className="block truncate text-sm font-semibold">{item.title} - Tập {item.episodeNumber}</span>
                   <span className="block truncate text-xs text-muted-foreground">
-                    Tập {item.episodeNumber}
-                    {item.episodeTitle ? ` — ${item.episodeTitle}` : ""}
-                    {item.durationSec ? ` · ${formatDuration(item.durationSec)}` : ""}
+                    {item.episodeTitle && item.episodeTitle.toLowerCase() !== `tập ${item.episodeNumber}` ? `${item.episodeTitle}` : ""}
+                    {item.durationSec ? `${item.episodeTitle && item.episodeTitle.toLowerCase() !== `tập ${item.episodeNumber}` ? " · " : ""}${formatDuration(item.durationSec)}` : ""}
                   </span>
                   <span className="block text-[11px] text-muted-foreground">Xem lúc {formatDateTime(item.watchedAt)}</span>
                 </span>

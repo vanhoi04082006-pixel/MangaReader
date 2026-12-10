@@ -373,9 +373,8 @@ export function CinemaWatch({ seriesId, episodeId }: { seriesId: string; episode
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0">
               <h1 className="truncate text-lg font-bold tracking-tight">
-                {episodeLabel(data.episodeNumber, data.title)}
+                {episodeLabel(data.episodeNumber, data.title, data.seriesTitle)}
               </h1>
-              <p className="text-sm text-muted-foreground">{detail.data?.title}</p>
             </div>
             <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
               <input
@@ -418,7 +417,7 @@ export function CinemaWatch({ seriesId, episodeId }: { seriesId: string; episode
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-semibold">
                       {e.seasonNumber > 1 ? `S${e.seasonNumber} · ` : ""}
-                      {episodeLabel(e.episodeNumber, e.title)}
+                      {episodeLabel(e.episodeNumber, e.title, e.seriesTitle)}
                     </span>
                     <span className="block text-xs tabular-nums text-muted-foreground">{formatDuration(e.durationSec)}</span>
                   </span>
