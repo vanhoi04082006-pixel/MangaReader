@@ -3,7 +3,7 @@
 // Cinema Home — featured lon (cover lam backdrop), dang xem, moi cap nhat, the loai.
 // Khong hero SaaS: noi dung phim xuat hien ngay tren man hinh dau.
 
-import { ChevronRight, Play } from "lucide-react";
+import { Play } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState } from "@/components/common/states";
 import { Clapperboard } from "lucide-react";
@@ -23,6 +23,8 @@ export function CinemaHome() {
   const hero = (featured.data?.items ?? []).find((s) => s.coverUrl) ?? (featured.data?.items ?? [])[0];
   const rest = (featured.data?.items ?? []).filter((s) => s.id !== hero?.id).slice(0, 8);
   const cont = continueWatching.data?.items ?? [];
+  // Gom the loai gon nhu Manga: chi the loai co phim, toi da 18 chip kem so luong
+  const homeGenres = (genres.data?.items ?? []).filter((g) => (g.seriesCount ?? 0) > 0).slice(0, 18);
 
   if (featured.isError) {
     return <ErrorState message="Không tải được danh sách phim." onRetry={() => void featured.refetch()} />;
@@ -118,20 +120,22 @@ export function CinemaHome() {
         </section>
       )}
 
-      {/* Kham pha the loai */}
-      {(genres.data?.items ?? []).length > 0 && (
-        <section aria-label="Khám phá thể loại">
-          <SectionTitle title="Khám phá thể loại" />
-          <div className="flex flex-wrap gap-2">
-            {(genres.data?.items ?? []).map((g) => (
+      {/* Kham pha the loai — gom gon nhu "Khám phá thư viện" ben Manga */}
+      {homeGenres.length > 0 && (
+        <section aria-label="Khám phá thể loại" className="space-y-3">
+          <SectionTitle title="Khám phá thể loại" href="/cinema/library" />
+          <div className="flex flex-wrap gap-1.5">
+            {homeGenres.map((g) => (
               <button
                 key={g.id}
                 type="button"
                 onClick={() => navigate(`/cinema/library?genre=${encodeURIComponent(g.name)}`)}
-                className="press-feedback inline-flex items-center gap-1 rounded-full border border-border bg-card px-3.5 py-1.5 text-sm font-medium transition-colors hover:border-primary/50 hover:text-primary"
+                className="press-feedback inline-flex items-center gap-1.5 rounded-full border border-foreground/15 bg-card px-3 py-1.5 text-xs font-medium text-foreground/90 transition-colors hover:border-primary/45 hover:text-primary"
               >
                 {g.name}
-                <ChevronRight className="h-3.5 w-3.5 opacity-60" aria-hidden />
+                <span className="rounded-full bg-muted px-1.5 text-[10px] font-semibold tabular-nums text-muted-foreground">
+                  {g.seriesCount}
+                </span>
               </button>
             ))}
           </div>

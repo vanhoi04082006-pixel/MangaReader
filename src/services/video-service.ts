@@ -320,7 +320,12 @@ export async function deleteSeries(id: string) {
 export async function listVideoGenres() {
   const { data, error } = await supabase.from("video_genres").select("*").order("name", { ascending: true });
   if (error) throw new ApiError(`Lấy thể loại thất bại: ${error.message}`, 500);
-  return data ?? [];
+  const { data: links } = await supabase.from("video_series_genres").select("genre_id");
+  const counts = new Map<string, number>();
+  for (const l of (links ?? []) as Array<{ genre_id: string }>) {
+    counts.set(l.genre_id, (counts.get(l.genre_id) ?? 0) + 1);
+  }
+  return (data ?? []).map((g: any) => ({ ...g, seriesCount: counts.get(g.id) ?? 0 }));
 }
 
 export async function createVideoGenre(name: string) {

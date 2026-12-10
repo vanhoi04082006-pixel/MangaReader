@@ -299,6 +299,7 @@ export interface PresignResponseDto {
 export interface VideoGenreDto {
   id: string;
   name: string;
+  seriesCount?: number;
 }
 
 export interface VideoEpisodeDto {
