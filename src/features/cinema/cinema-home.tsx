@@ -13,7 +13,7 @@ import {
   useVideoSeriesList,
 } from "@/hooks/queries";
 import { navigate } from "@/lib/client/hash-router";
-import { PosterCard, SectionTitle, formatDuration } from "@/features/cinema/cinema-shared";
+import { PosterCard, SectionTitle, ThumbImage, formatDuration } from "@/features/cinema/cinema-shared";
 
 export function CinemaHome() {
   const featured = useVideoSeriesList({ sort: "updatedAt", page: 1, pageSize: 12 });
@@ -85,7 +85,7 @@ export function CinemaHome() {
               >
                 <div className="relative aspect-video overflow-hidden rounded-lg border border-border bg-black">
                   {(item.thumbnailUrl || item.coverUrl) && (
-                    <img src={item.thumbnailUrl || item.coverUrl || ""} alt="" loading="lazy" className="h-full w-full object-contain" />
+                    <ThumbImage src={item.thumbnailUrl || item.coverUrl || ""} />
                   )}
                   <span className="absolute inset-x-0 bottom-0 h-1.5 bg-white/20">
                     <span className="block h-full bg-primary" style={{ width: `${Math.min(100, item.percent)}%` }} />

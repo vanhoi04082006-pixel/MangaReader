@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
-  Captions,
+  Check,
   ChevronLeft,
   ChevronRight,
   Loader2,
@@ -18,6 +18,7 @@ import {
   Minimize,
   RotateCcw,
   RotateCw,
+  Settings,
   Volume2,
   VolumeX,
 } from "lucide-react";
@@ -27,7 +28,7 @@ import { EmptyState, ErrorState } from "@/components/common/states";
 import { api } from "@/lib/client/api";
 import { navigate } from "@/lib/client/hash-router";
 import { useVideoSeriesDetail } from "@/hooks/queries";
-import { episodeLabel, formatDuration } from "@/features/cinema/cinema-shared";
+import { ThumbImage, episodeLabel, formatDuration } from "@/features/cinema/cinema-shared";
 import type { PlaybackDto } from "@/types";
 import { cn } from "@/lib/utils";
 
@@ -49,6 +50,7 @@ export function CinemaWatch({ seriesId, episodeId }: { seriesId: string; episode
   const [rate, setRate] = useState(1);
   const [controlsVisible, setControlsVisible] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
   const [videoError, setVideoError] = useState(false);
   const [autoNext] = useState(() => {
     try { return localStorage.getItem("mr-cinema-autonext") === "1"; } catch { return false; }
@@ -208,7 +210,12 @@ export function CinemaWatch({ seriesId, episodeId }: { seriesId: string; episode
         <div>
           <div
             ref={wrapRef}
-            className={cn("group relative aspect-video w-full overflow-hidden rounded-xl bg-black", !controlsVisible && playing && "cursor-none")}
+            className={cn(
+              "group relative aspect-video overflow-hidden bg-black",
+              // Mobile: player tran canh man hinh (bo padding cua shell); desktop bo goc tron nhu cu
+              isFullscreen ? "rounded-none" : "-mx-3 rounded-none sm:mx-0 sm:rounded-xl",
+              !controlsVisible && playing && "cursor-none"
+            )}
             onMouseMove={pokeControls}
             onTouchStart={pokeControls}
             onDoubleClick={() => {
@@ -277,95 +284,103 @@ export function CinemaWatch({ seriesId, episodeId }: { seriesId: string; episode
               </button>
             )}
 
-            {/* Thanh dieu khien */}
+            {/* Thanh dieu khien: thanh tien trinh sat mep duoi video, hang nut o duoi — nut nao cung thay tren mobile */}
             <div
               className={cn(
-                "absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 to-transparent px-3 pb-2.5 pt-10 transition-opacity duration-200",
+                "absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent px-3 pb-2 pt-12 transition-opacity duration-200",
                 controlsVisible || !playing ? "opacity-100" : "pointer-events-none opacity-0"
               )}
             >
-              <div className="flex items-center gap-2 text-white">
-                <button type="button" onClick={togglePlay} aria-label={playing ? "Tạm dừng" : "Phát"} className="rounded-md p-1.5 hover:bg-white/15">
+              <input
+                type="range" min={0} max={duration || 0} step={0.1} value={current}
+                onChange={(e) => {
+                  const v = videoRef.current;
+                  if (!v) return;
+                  v.currentTime = Number(e.target.value);
+                  setCurrent(v.currentTime);
+                }}
+                aria-label="Tua video"
+                className="h-1.5 w-full cursor-pointer accent-primary"
+              />
+              <div className="mt-1 flex items-center gap-1 text-white">
+                <button type="button" onClick={togglePlay} aria-label={playing ? "Tạm dừng" : "Phát"} className="shrink-0 rounded-md p-2 hover:bg-white/15">
                   {playing ? <Pause className="h-5 w-5 fill-current" aria-hidden /> : <Play className="h-5 w-5 fill-current" aria-hidden />}
                 </button>
-                <button type="button" onClick={goPrev} disabled={!data.prevEpisodeId} aria-label="Tập trước" className="rounded-md p-1.5 hover:bg-white/15 disabled:opacity-35">
-                  <ChevronLeft className="h-5 w-5" aria-hidden />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const v = videoRef.current;
+                    if (!v) return;
+                    v.muted = !v.muted;
+                    setMuted(v.muted);
+                  }}
+                  aria-label={muted ? "Bật tiếng" : "Tắt tiếng"}
+                  className="shrink-0 rounded-md p-2 hover:bg-white/15"
+                >
+                  {muted || volume === 0 ? <VolumeX className="h-5 w-5" aria-hidden /> : <Volume2 className="h-5 w-5" aria-hidden />}
                 </button>
-                <button type="button" onClick={goNext} disabled={!data.nextEpisodeId} aria-label="Tập tiếp" className="rounded-md p-1.5 hover:bg-white/15 disabled:opacity-35">
-                  <ChevronRight className="h-5 w-5" aria-hidden />
-                </button>
-                <span className="min-w-24 text-xs tabular-nums">
-                  {formatDuration(current)} / {formatDuration(duration || data.durationSec || 0)}
-                </span>
-                <div className="ml-auto flex items-center gap-1">
-                  <button type="button" onClick={() => seekBy(-10)} aria-label="Tua lại 10 giây" className="hidden rounded-md p-1.5 hover:bg-white/15 sm:block">
-                    <RotateCcw className="h-4.5 w-4.5" aria-hidden />
-                  </button>
-                  <button type="button" onClick={() => seekBy(10)} aria-label="Tua tới 10 giây" className="hidden rounded-md p-1.5 hover:bg-white/15 sm:block">
-                    <RotateCw className="h-4.5 w-4.5" aria-hidden />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const v = videoRef.current;
-                      if (!v) return;
-                      v.muted = !v.muted;
-                      setMuted(v.muted);
-                    }}
-                    aria-label={muted ? "Bật tiếng" : "Tắt tiếng"}
-                    className="rounded-md p-1.5 hover:bg-white/15"
-                  >
-                    {muted || volume === 0 ? <VolumeX className="h-5 w-5" aria-hidden /> : <Volume2 className="h-5 w-5" aria-hidden />}
-                  </button>
-                  <input
-                    type="range" min={0} max={1} step={0.05} value={muted ? 0 : volume}
-                    onChange={(e) => {
-                      const v = videoRef.current;
-                      if (!v) return;
-                      const val = Number(e.target.value);
-                      v.volume = val;
-                      v.muted = val === 0;
-                      setVolume(val);
-                      setMuted(val === 0);
-                    }}
-                    aria-label="Âm lượng"
-                    className="hidden w-20 accent-primary sm:block"
-                  />
-                  <select
-                    value={rate}
-                    onChange={(e) => {
-                      const r = Number(e.target.value);
-                      setRate(r);
-                      if (videoRef.current) videoRef.current.playbackRate = r;
-                    }}
-                    aria-label="Tốc độ phát"
-                    className="h-8 rounded-md bg-white/10 px-1 text-xs font-semibold outline-none"
-                  >
-                    {SPEEDS.map((s) => (
-                      <option key={s} value={s} className="text-black">{s}x</option>
-                    ))}
-                  </select>
-                  <button type="button" onClick={togglePip} aria-label="Picture-in-picture" className="hidden rounded-md p-1.5 hover:bg-white/15 sm:block">
-                    <PictureInPicture2 className="h-5 w-5" aria-hidden />
-                  </button>
-                  <Captions className="hidden" aria-hidden />
-                  <button type="button" onClick={toggleFullscreen} aria-label={isFullscreen ? "Thoát toàn màn hình" : "Toàn màn hình"} title={isFullscreen ? "Thoát toàn màn hình" : "Toàn màn hình"} className="rounded-md bg-white/10 p-1.5 hover:bg-white/20">
-                    {isFullscreen ? <Minimize className="h-5 w-5" aria-hidden /> : <Maximize className="h-5 w-5" aria-hidden />}
-                  </button>
-                </div>
-              </div>
-              <div className="mt-1 flex items-center gap-2">
                 <input
-                  type="range" min={0} max={duration || 0} step={0.1} value={current}
+                  type="range" min={0} max={1} step={0.05} value={muted ? 0 : volume}
                   onChange={(e) => {
                     const v = videoRef.current;
                     if (!v) return;
-                    v.currentTime = Number(e.target.value);
-                    setCurrent(v.currentTime);
+                    const val = Number(e.target.value);
+                    v.volume = val;
+                    v.muted = val === 0;
+                    setVolume(val);
+                    setMuted(val === 0);
                   }}
-                  aria-label="Tua video"
-                  className="h-1.5 w-full flex-1 cursor-pointer accent-primary"
+                  aria-label="Âm lượng"
+                  className="hidden w-20 shrink-0 accent-primary sm:block"
                 />
+                <span className="min-w-0 truncate text-xs tabular-nums">
+                  {formatDuration(current)} / {formatDuration(duration || data.durationSec || 0)}
+                </span>
+                <div className="ml-auto flex shrink-0 items-center gap-1">
+                  <button type="button" onClick={goPrev} disabled={!data.prevEpisodeId} aria-label="Tập trước" className="hidden shrink-0 rounded-md p-2 hover:bg-white/15 disabled:opacity-35 sm:block">
+                    <ChevronLeft className="h-5 w-5" aria-hidden />
+                  </button>
+                  <button type="button" onClick={goNext} disabled={!data.nextEpisodeId} aria-label="Tập tiếp" className="hidden shrink-0 rounded-md p-2 hover:bg-white/15 disabled:opacity-35 sm:block">
+                    <ChevronRight className="h-5 w-5" aria-hidden />
+                  </button>
+                  <button type="button" onClick={() => seekBy(-10)} aria-label="Tua lại 10 giây" className="shrink-0 rounded-md p-2 hover:bg-white/15">
+                    <RotateCcw className="h-5 w-5" aria-hidden />
+                  </button>
+                  <button type="button" onClick={() => seekBy(10)} aria-label="Tua tới 10 giây" className="shrink-0 rounded-md p-2 hover:bg-white/15">
+                    <RotateCw className="h-5 w-5" aria-hidden />
+                  </button>
+                  <button type="button" onClick={togglePip} aria-label="Picture-in-picture" className="hidden shrink-0 rounded-md p-2 hover:bg-white/15 sm:block">
+                    <PictureInPicture2 className="h-5 w-5" aria-hidden />
+                  </button>
+                  <div className="relative shrink-0">
+                    <button type="button" onClick={() => setShowSettings((v) => !v)} aria-expanded={showSettings} aria-label="Cài đặt phát" className="rounded-md p-2 hover:bg-white/15">
+                      <Settings className="h-5 w-5" aria-hidden />
+                    </button>
+                    {showSettings ? (
+                      <div className="absolute bottom-full right-0 mb-2 w-48 rounded-xl border border-white/15 bg-black/95 p-2 shadow-2xl">
+                        <p className="px-2 pb-1 pt-1 text-[11px] font-bold uppercase tracking-wider text-white/60">Tốc độ phát</p>
+                        {SPEEDS.map((s) => (
+                          <button
+                            key={s}
+                            type="button"
+                            onClick={() => {
+                              setRate(s);
+                              if (videoRef.current) videoRef.current.playbackRate = s;
+                              setShowSettings(false);
+                            }}
+                            className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-white/10"
+                          >
+                            <span className="flex w-4 justify-center">{rate === s ? <Check className="h-4 w-4 text-primary" aria-hidden /> : null}</span>
+                            <span className={rate === s ? "font-semibold text-primary" : ""}>{s === 1 ? "Bình thường" : s + "x"}</span>
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                  <button type="button" onClick={toggleFullscreen} aria-label={isFullscreen ? "Thoát toàn màn hình" : "Toàn màn hình"} title={isFullscreen ? "Thoát toàn màn hình" : "Toàn màn hình"} className="shrink-0 rounded-md bg-white/10 p-2 hover:bg-white/20">
+                    {isFullscreen ? <Minimize className="h-5 w-5" aria-hidden /> : <Maximize className="h-5 w-5" aria-hidden />}
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -409,7 +424,7 @@ export function CinemaWatch({ seriesId, episodeId }: { seriesId: string; episode
                 >
                   <span className="relative h-12 w-20 shrink-0 overflow-hidden rounded-md bg-black">
                     {e.thumbnailUrl ? (
-                      <img src={e.thumbnailUrl} alt="" loading="lazy" className="h-full w-full object-contain" />
+                      <ThumbImage src={e.thumbnailUrl} />
                     ) : (
                       <span className="flex h-full items-center justify-center text-[10px] text-muted-foreground">Tập {e.episodeNumber}</span>
                     )}

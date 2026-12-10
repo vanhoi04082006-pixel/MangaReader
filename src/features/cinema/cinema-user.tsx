@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState } from "@/components/common/states";
 import { useContinueWatching, useVideoFavorites, useWatchHistory } from "@/hooks/queries";
-import { PosterCard, SectionTitle, formatDuration } from "@/features/cinema/cinema-shared";
+import { PosterCard, SectionTitle, ThumbImage, formatDuration } from "@/features/cinema/cinema-shared";
 import { formatDateTime } from "@/utils/format";
 import { api } from "@/lib/client/api";
 import { useAuthStore } from "@/store/auth-store";
@@ -92,7 +92,7 @@ export function CinemaAccount() {
               <a key={item.episodeId} href={`#/cinema/watch/${item.seriesId}/${item.episodeId}`} className="press-feedback group w-60 shrink-0 snap-start">
                 <div className="relative aspect-video overflow-hidden rounded-lg border border-border bg-black">
                   {(item.thumbnailUrl || item.coverUrl) && (
-                    <img src={item.thumbnailUrl || item.coverUrl || ""} alt="" loading="lazy" className="h-full w-full object-contain" />
+                    <ThumbImage src={item.thumbnailUrl || item.coverUrl || ""} />
                   )}
                   <span className="absolute inset-x-0 bottom-0 h-1.5 bg-white/20">
                     <span className="block h-full bg-primary" style={{ width: `${Math.min(100, item.percent)}%` }} />
@@ -141,7 +141,7 @@ export function CinemaAccount() {
                 <a href={`#/cinema/watch/${item.seriesId}/${item.episodeId}`} className="flex items-center gap-3 p-3 transition-colors hover:bg-accent/50">
                   <span className="relative h-12 w-20 shrink-0 overflow-hidden rounded-md bg-black">
                     {item.thumbnailUrl ? (
-                      <img src={item.thumbnailUrl} alt="" loading="lazy" className="h-full w-full object-contain" />
+                      <ThumbImage src={item.thumbnailUrl} />
                     ) : (
                       <span className="flex h-full items-center justify-center"><Clapperboard className="h-4 w-4 text-muted-foreground" aria-hidden /></span>
                     )}
@@ -185,7 +185,7 @@ export function CinemaHistory() {
               <a href={`#/cinema/watch/${item.seriesId}/${item.episodeId}`} className="flex items-center gap-3 p-3 transition-colors hover:bg-accent/50">
                 <span className="relative h-14 w-24 shrink-0 overflow-hidden rounded-md bg-black sm:h-16 sm:w-28">
                   {item.thumbnailUrl ? (
-                    <img src={item.thumbnailUrl} alt="" loading="lazy" className="h-full w-full object-contain" />
+                    <ThumbImage src={item.thumbnailUrl} />
                   ) : (
                     <span className="flex h-full items-center justify-center"><Clapperboard className="h-5 w-5 text-muted-foreground" aria-hidden /></span>
                   )}

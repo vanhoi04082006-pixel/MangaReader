@@ -6,6 +6,19 @@ import { Play } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { VideoEpisodeDto, VideoSeriesDto } from "@/types";
 
+/**
+ * Anh tap dang doc trong khung ngang: nen blur tu chinh anh phu kin khung,
+ * anh chinh hien tron ven (object-contain) — khong con hai khoang den hai ben.
+ */
+export function ThumbImage({ src, alt = "" }: { src: string; alt?: string }) {
+  return (
+    <>
+      <img src={src} alt="" aria-hidden loading="lazy" className="absolute inset-0 h-full w-full scale-110 object-cover opacity-50 blur-sm" />
+      <img src={src} alt={alt} loading="lazy" className="relative h-full w-full object-contain" />
+    </>
+  );
+}
+
 export function SectionTitle({ title, href }: { title: string; href?: string }) {
   return (
     <div className="mb-3 flex items-end justify-between gap-3">
@@ -92,7 +105,7 @@ export function EpisodeCard({
     >
       <div className="relative aspect-video overflow-hidden rounded-md border border-border bg-black transition-colors group-hover:border-primary/50">
         {episode.thumbnailUrl ? (
-          <img src={episode.thumbnailUrl} alt="" loading="lazy" className="h-full w-full object-contain" />
+          <ThumbImage src={episode.thumbnailUrl} />
         ) : (
           <div className="flex h-full items-center justify-center text-xs text-muted-foreground">Chưa có thumbnail</div>
         )}
