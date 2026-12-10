@@ -28,6 +28,7 @@ import {
   type ResolvedProvider,
 } from "./registry";
 import {
+  adjustUsedByKey,
   copyBetween,
   headForKey,
   invalidateUsageCache,
@@ -459,6 +460,11 @@ export async function runMigrationBatch(
           .update(upd)
           .eq("object_key", newKey);
         if (error) throw new Error(`Cap nhat metadata that bai: ${error.message}`);
+        // Dieu chinh counters DB theo dung luong vua chuyen (nguon tru, dich cong)
+        await adjustUsedByKey(newKey, destProvider.id, c.size);
+        if (op.sourceProviderId) {
+          await adjustUsedByKey(newKey, op.sourceProviderId, -c.size);
+        }
       } else if (newKey !== c.key) {
         // Thu tu an toan: doi pointer trong pages/mangas truoc, roi doi key o storage_objects.
         await supabase.from("pages").update({ object_key: newKey }).eq("object_key", c.key);

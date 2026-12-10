@@ -72,10 +72,10 @@ Xem `STORAGE_TEST_REPORT.md` (tóm tắt: typecheck/lint/build PASS; unit cũ 98
 
 | Hạng mục | Trạng thái | Cần gì để hoàn tất |
 |---|---|---|
-| Lưu bền cấu hình kho trong DB + RPC reserve + xóa kho qua UI | **BLOCKED** (code xong, chưa có bảng) | Bạn chạy `supabase/migrations/0003_multi_storage.sql` trên Supabase SQL Editor, rồi `bun run scripts/backfill-storage-providers.ts --apply` |
+| Lưu bền cấu hình kho trong DB + RPC reserve + xóa kho qua UI | **DONE + VERIFIED** | Người dùng đã chạy migration 0003; backfill `--apply` gán đủ 20.981 objects cho R2 (7.916.822.862 bytes), idempotent; RPC reserve/release/chặn-vượt-ngưỡng PASS; vòng đời tạo/giải-mã/test-connection/xóa cấu hình kho PASS trên DB thật |
 | App-level E2E (đăng nhập admin thật, upload truyện qua UI vào B2, đọc truyện trộn kho) | **BLOCKED** | `ADMIN_PASSWORD` hiện không có trong `.env` (đúng chủ đích bảo mật sau bootstrap). Đặt tạm mật khẩu admin hiện tại vào `.env` local nếu muốn chạy `tests/integration.test.ts`, rồi xóa lại |
 | Upload trực tiếp từ browser lên B2 | **Phụ thuộc cấu hình bucket** | Bật CORS cho bucket B2 (origin production + localhost) tại B2 Console; hiện tại luồng proxy ≤4MB vẫn hoạt động |
-| Migration job qua UI với dữ liệu thật | **NOT TESTED end-to-end qua API** | Sau khi có DB mode + session admin: tạo job một truyện nhỏ trong Admin để đối chiếu |
+| Migration job qua UI với dữ liệu thật | **PASS ở tầng service/API contract; NOT TESTED qua phiên đăng nhập UI** | Đã chạy job thật B2→R2 (persisted, COMPLETED, verify + đổi provider + sync counters) bằng service layer; phần bấm nút UI chờ session admin như mục trên |
 | Egress/request monitoring theo nhà cung cấp | **NOT IMPLEMENTED** | Nhà cung cấp không có API egress sẵn cho việc này ở tầng app; đã có nền "Quét bucket" đối chiếu dung lượng vật lý. Ước tính chi phí trên UI chỉ dựa dung lượng quản lý và ghi rõ giả định |
 
 ## 3. File đã tạo / sửa
@@ -88,7 +88,7 @@ Xem `STORAGE_TEST_REPORT.md` (tóm tắt: typecheck/lint/build PASS; unit cũ 98
 
 ## 4. Rủi ro còn tồn tại
 
-1. **Chưa chạy migration 0003**:production đang ở env fallback — reserve đa instance yếu hơn DB mode (cửa sổ race nhỏ giữa check và insert khi nhiều instance cùng presign). Chạy migration + backfill để khóa chặt.
+1. ~~**Chưa chạy migration 0003**~~ — Đã chạy + backfill xong (xem mục 2): production đã ở DB mode, reserve bằng RPC atomic. Lưu ý R2 hiện dùng ~7,37 GiB so với ngưỡng 9,5 GiB — còn ~2,1 GiB trước khi upload mới tự spill sang B2.
 2. **Threshold là kiểm soát phía app**, không ngăn hóa đơn phát sinh từ versions/multipart/dữ liệu ngoài app trên bucket. B2 bucket đang `Keep all versions` — cân nhắc đặt lifecycle xóa version cũ sau một số ngày trong B2 Console nếu bản cũ tích lũy nhiều theo thời gian.
 3. **Secret B2 đã xuất hiện trong nội dung nhiệm vụ gửi cho agent**: nên rotate App Key trong B2 Console sau khi bàn giao và cập nhật `.env` (và cấu hình kho trong DB nếu đã lưu) — agent không tự rotate vì sẽ làm mất kết nối đang cấu hình.
 4. **STORAGE_ENCRYPTION_KEY đã sinh trong `.env` local**: phải giữ nguyên giá trị này ở mọi môi trường dùng chung DB đã mã hóa credentials; đổi khóa = các kho lưu DB không giải mã được (UI/báo lỗi sẽ chỉ rõ). Sao lưu giá trị này vào nơi an toàn ngoài git.
@@ -97,9 +97,8 @@ Xem `STORAGE_TEST_REPORT.md` (tóm tắt: typecheck/lint/build PASS; unit cũ 98
 
 ## 5. Việc bạn cần làm tiếp (theo thứ tự)
 
-1. **Supabase SQL Editor**: chạy `supabase/migrations/0003_multi_storage.sql`.
-2. Chạy local: `bun run scripts/backfill-storage-providers.ts` (dry-run) rồi `--apply`.
-3. Mở Admin → Quản lý lưu trữ: xác nhận banner env-fallback biến mất, thẻ R2 hiển thị đúng dung lượng hiện tại; thử **Kiểm tra kết nối** cho R2/B2.
+1. ~~**Supabase SQL Editor**: chạy `supabase/migrations/0003_multi_storage.sql`.~~ **Đã xong** (người dùng xác nhận) + backfill `--apply` đã chạy và kiểm chứng (20.981 objects → R2; counters đồng bộ; chạy lại idempotent).
+2. Mở Admin → Quản lý lưu trữ: xác nhận banner env-fallback biến mất, thẻ R2 hiển thị đúng dung lượng hiện tại (~7,37 GiB đã dùng / ngưỡng 9,5 GiB); thử **Kiểm tra kết nối** cho R2/B2.
 4. (Tùy chọn) Bật **CORS cho bucket B2** cho origin production + `http://localhost:3000` (method PUT/GET/HEAD) để upload trực tiếp file lớn lên B2.
 5. (Khuyến nghị bảo mật) **Rotate B2 App Key** (vì key đã được dán trong nội dung nhiệm vụ), cập nhật `B2_*` trong `.env` local + biến môi trường Vercel, rồi đặt lại cùng giá trị tại kho env trong DB nếu đã seed.
 6. Khi deploy: đặt các biến `B2_*`, `STORAGE_STRATEGY`, `STORAGE_ENCRYPTION_KEY` (cùng giá trị với local nếu dùng chung DB đã mã hóa) lên Vercel; **không** đặt `STORAGE_QUOTA_GB` nữa.

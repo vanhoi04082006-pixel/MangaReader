@@ -442,50 +442,79 @@ export async function resolveProvidersForKeys(
 
 // ---------------- Credentials & adapter --------------------------
 
-/** Lay credentials that tu DB row (giai ma neu can). Dung noi bo trong manager/API. */
+function credsFromEnv(code: string, providerType: string): { accessKeyId: string; secretAccessKey: string } {
+  const env = getEnv();
+  const def = envProviderDefs().find((d) => d.code === code);
+  if (def?.accessKeyId && def.secretAccessKey) {
+    return { accessKeyId: def.accessKeyId, secretAccessKey: def.secretAccessKey };
+  }
+  if (providerType === "cloudflare-r2" && env.r2.accessKeyId && env.r2.secretAccessKey) {
+    return { accessKeyId: env.r2.accessKeyId, secretAccessKey: env.r2.secretAccessKey };
+  }
+  if (providerType === "backblaze-b2" && env.b2.accessKeyId && env.b2.secretAccessKey) {
+    return { accessKeyId: env.b2.accessKeyId, secretAccessKey: env.b2.secretAccessKey };
+  }
+  throw new Error(
+    `[storage-registry] Provider ${code} (env) thieu credentials R2_* / B2_* trong .env.`
+  );
+}
+
+/**
+ * Lay credentials that tu DB row (giai ma neu can). Dung noi bo trong manager/API.
+ * FIX: tra truc tiep DB theo id/code thay vi qua danh sach provider da cache —
+ * neu khong, provider vua tao/sua se "khong tim thay" trong cache 15s.
+ */
 export async function resolveCredentialsFromRow(providerId: string): Promise<{
   accessKeyId: string;
   secretAccessKey: string;
 }> {
+  const status = await getDbModeStatus();
+  if (status.providersTable) {
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(providerId);
+    const cols =
+      "code, provider_type, credential_source, encrypted_access_key_id, encrypted_secret_access_key";
+    const { data, error } = isUuid
+      ? await supabase.from("storage_providers").select(cols).eq("id", providerId).maybeSingle()
+      : await supabase.from("storage_providers").select(cols).eq("code", providerId).maybeSingle();
+    if (!error && data) {
+      const row = data as unknown as {
+        code: string;
+        provider_type: string;
+        credential_source: string;
+        encrypted_access_key_id: string | null;
+        encrypted_secret_access_key: string | null;
+      };
+      if (row.credential_source === "env") {
+        return credsFromEnv(row.code, row.provider_type);
+      }
+      if (!row.encrypted_access_key_id || !row.encrypted_secret_access_key) {
+        throw new Error(
+          `[storage-registry] Provider ${row.code} chua co credentials da ma hoa trong DB.`
+        );
+      }
+      const key = getEnv().storage.encryptionKey;
+      if (!parseEncryptionKey(key)) {
+        throw new Error(
+          "[storage-registry] STORAGE_ENCRYPTION_KEY chua hop le — khong giai ma duoc credentials. " +
+            "Dat 32 byte hex/base64 vao .env (openssl rand -hex 32)."
+        );
+      }
+      return {
+        accessKeyId: decryptSecret(row.encrypted_access_key_id, key),
+        secretAccessKey: decryptSecret(row.encrypted_secret_access_key, key),
+      };
+    }
+    // Khong thay trong DB (env-mode provider co id=code) -> roi xuong duoi
+  }
+
   const provider = await getProviderByIdOrCode(providerId);
   if (!provider) throw new Error(`[storage-registry] Khong tim thay provider: ${providerId}`);
   if (provider.credentialSource === "env") {
-    const env = getEnv();
-    const def = envProviderDefs().find((d) => d.code === provider.code);
-    if (def?.accessKeyId && def.secretAccessKey) {
-      return { accessKeyId: def.accessKeyId, secretAccessKey: def.secretAccessKey };
-    }
-    if (provider.providerType === "cloudflare-r2" && env.r2.accessKeyId && env.r2.secretAccessKey) {
-      return { accessKeyId: env.r2.accessKeyId, secretAccessKey: env.r2.secretAccessKey };
-    }
-    if (provider.providerType === "backblaze-b2" && env.b2.accessKeyId && env.b2.secretAccessKey) {
-      return { accessKeyId: env.b2.accessKeyId, secretAccessKey: env.b2.secretAccessKey };
-    }
-    throw new Error(
-      `[storage-registry] Provider ${provider.code} (env) thieu credentials R2_* / B2_* trong .env.`
-    );
+    return credsFromEnv(provider.code, provider.providerType);
   }
-  const { data, error } = await supabase
-    .from("storage_providers")
-    .select("encrypted_access_key_id, encrypted_secret_access_key")
-    .eq("id", providerId)
-    .maybeSingle();
-  if (error || !data?.encrypted_access_key_id || !data?.encrypted_secret_access_key) {
-    throw new Error(
-      `[storage-registry] Provider ${provider.code} chua co credentials da ma hoa trong DB.`
-    );
-  }
-  const key = getEnv().storage.encryptionKey;
-  if (!parseEncryptionKey(key)) {
-    throw new Error(
-      "[storage-registry] STORAGE_ENCRYPTION_KEY chua hop le — khong giai ma duoc credentials. " +
-        "Dat 32 byte hex/base64 vao .env (openssl rand -hex 32)."
-    );
-  }
-  return {
-    accessKeyId: decryptSecret(data.encrypted_access_key_id as string, key),
-    secretAccessKey: decryptSecret(data.encrypted_secret_access_key as string, key),
-  };
+  throw new Error(
+    `[storage-registry] Provider ${provider.code} chua co credentials da ma hoa trong DB.`
+  );
 }
 
 const adapterCache = new Map<string, StorageProviderAdapter>();

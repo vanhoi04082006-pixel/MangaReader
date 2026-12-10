@@ -2,6 +2,8 @@
 
 > Ngày chạy: 10/12/2026 · Branch: `feat/multi-storage` · Môi trường: máy dev Windows, `.env` local chứa R2 thật + B2 thật (10GB free/bucket), Supabase production đang có **20.981 object CONFIRMED**.
 >
+> **Cập nhật sau khi người dùng chạy migration 0003:** DB mode đã được bật và kiểm chứng thật (mục 1, các dòng cuối bảng + mục 3). Hai lỗi nhỏ phát hiện qua quá trình này đã sửa tại chỗ: (1) `resolveCredentialsFromRow` tra cache 15s khiến provider vừa tạo “không tìm thấy” — đã chuyển sang truy vấn DB trực tiếp; (2) migration job chưa điều chỉnh counters — đã bổ sung trừ/cộng used theo kho nguồn/đích.
+>
 > Quy ước: **PASS** = đã chạy thật và đạt · **FAIL** = chạy thật và fail · **BLOCKED** = chưa chạy được vì thiếu điều kiện ngoài code (ghi rõ) · **NOT TESTED** = chưa có bằng chứng chạy.
 
 ## 1. Kiểm thử tự động
@@ -19,7 +21,13 @@
 | Smoke script độc lập | `bun run scripts/test-storage-providers.ts` | **PASS toàn bộ (14 check)** | R2: testConnection/HEAD/GET/list/copy-cùng-kho; B2: tương tự; copy R2→B2 + đọc lại; xóa sạch cả hai bucket (verify list rỗng theo prefix test) |
 | App integration cũ | `bun test tests/integration.test.ts` (cần dev server + `ADMIN_PASSWORD`) | **BLOCKED** | `.env` local không còn `ADMIN_PASSWORD` (đã xóa sau bootstrap theo đúng hướng dẫn bảo mật của dự án) nên không đăng nhập admin thật được. Đây là giới hạn điều kiện, không phải kết quả pass |
 | Dev server smoke | `bun run dev:win` → `GET /api/health`, `GET /api/storage/providers` chưa đăng nhập | **PASS** | health 200 `{"status":"ok"}`; providers trả **401** (auth guard hoạt động với route mới) |
-| Backfill (chưa chạy migration 0003) | `bun run scripts/backfill-storage-providers.ts` | **BLOCKED (đúng thiết kế, exit 2)** | Script phát hiện thiếu bảng/cột, in hướng dẫn chạy `0003_multi_storage.sql`, không ghi gì |
+| Backfill (chưa chạy migration 0003) | `bun run scripts/backfill-storage-providers.ts` | **BLOCKED (đúng thiết kế, exit 2)** | Script phát hiện thiếu bảng/cột, in hướng dẫn chạy `0003_multi_storage.sql`, không ghi gì (trạng thái trước khi người dùng chạy migration) |
+| Backfill dry-run (DB mode) | sau khi chạy 0003 | **PASS** | Seed R2(#1)/B2(#2); attribution: 20.981 objects → R2, 7.916.822.862 bytes |
+| Backfill `--apply` + idempotent | chạy 2 lần | **PASS** | Lần 1 gán 20.981/20.981, sync counters (R2 used=7.916.822.862, count=20.981; B2=0); lần 2 báo “Chưa gán: 0” |
+| RPC `storage_reserve/release` | gọi trực tiếp trên DB thật | **PASS** | Reserve 12.345B → true; release OK; reserve vượt threshold → false |
+| Vòng đời cấu hình kho trong DB | tạo row tạm (credentials mã hóa) → giải mã → test-connection thật → xóa | **PASS** | Giải mã đúng ngay sau create (không qua cache, sau fix); test-connection qua creds đã mã hóa = true; xóa sạch, DB trở về 2 provider |
+| Migration job DB-mode (service) | tạo job B2→R2 với 1 object test → run batch → verify HEAD + `provider_id` | **PASS** | Job persisted (không in-memory), COMPLETED 1/1, đích có object đúng size, DB đã đổi provider sang R2; sau dọn dẹp counters trở về đúng mốc gốc |
+| Integration storage thật (DB mode) | `STORAGE_REAL_TESTS=1 bun test tests/storage-integration.test.ts` | **PASS 2/2** | Routing test đã được mở rộng cho DB mode (ép threshold qua DB row + khôi phục nguyên trạng trong `finally`) |
 
 ## 2. Ma trận nghiệm thu theo yêu cầu (mục 20 của nhiệm vụ)
 
@@ -29,7 +37,7 @@
 | Tổng hạn mức hai kho hiển thị chính xác | **PASS (code)** | Overview cộng `free_quota/threshold` từ cấu hình từng kho (mặc định 10GB + 9,5GB mỗi kho); hardcode 100GB đã bị loại khỏi `env.ts`, `storage-service.ts`, stats route, dashboard, `/api/auth/me`, QuotaBar |
 | Không còn giới hạn 100GB hardcode | **PASS** | `grep` toàn repo: chỉ còn nhắc trong comment/docs lịch sử; `STORAGE_QUOTA_GB` bị bỏ qua hoàn toàn (có test) |
 | Tự động chuyển kho khi đạt ngưỡng | **PASS** | Integration routing test ép R2 đầy → chọn B2; unit test priority-fill/spill; tất cả đầy → 507 (có test) |
-| Thêm kho qua Admin không sửa code | **PASS (API/UI) — lưu bền cần migration 0003** | Form + API create/test-connection đã nối thật; khi chưa có bảng `storage_providers`, API trả 503 kèm hướng dẫn thay vì lưu giả. **BLOCKED** phần lưu DB tới khi bạn chạy SQL 0003 |
+| Thêm kho qua Admin không sửa code | **PASS** | Form + API nối thật; sau khi chạy migration 0003, vòng đời tạo/list/giải-mã-kết-nối/xóa cấu hình kho trong DB đã kiểm chứng thật (mục 1). Phần thao tác bằng phiên đăng nhập UI vẫn chờ điều kiện ở mục 3.2 |
 | Ảnh cũ vẫn hoạt động | **PASS (không di chuyển/đổi key)** | Toàn bộ 20.981 object giữ nguyên key/bucket R2; resolution fallback về provider mặc định. Chưa kiểm tra bằng browser đăng nhập thật (xem mục BLOCKED ở trên) nhưng đường đọc (presigned GET theo provider) đã được kiểm chứng ở tầng adapter/manager với dữ liệu test |
 | Private bucket an toàn | **PASS** | B2 giữ private; đọc bằng presigned GET ngắn hạn sinh mỗi request, không lưu URL vào DB, có Cache-Control; không có đường nào public bucket |
 | Không lộ credentials | **PASS** | DTO chỉ chứa masked key; secret chỉ nằm trong `.env` (gitignored) hoặc cột đã mã hóa AES-GCM; đã kiểm tra diff trước commit không chứa secret |
@@ -41,7 +49,7 @@
 
 ## 3. Chưa kiểm chứng được (cần điều kiện của bạn)
 
-1. **DB mode end-to-end** (lưu provider trong DB, RPC reserve atomic, backfill `--apply`, CRUD kho qua UI với dữ liệu bền, migration job xuyên restart): **BLOCKED** tới khi chạy `supabase/migrations/0003_multi_storage.sql` trên Supabase rồi chạy lại backfill. Sau đó có thể kiểm chứng tiếp bằng vài thao tác tay trong Admin (thêm kho test → xóa) — không cần dữ liệu lớn.
+1. ~~**DB mode end-to-end**~~ — **ĐÃ VERIFY sau khi bạn chạy migration 0003** (xem các dòng cuối mục 1): backfill apply + idempotent, RPC reserve/release, CRUD + mã hóa credentials, migration job DB-mode đều PASS trên dữ liệu thật và đã dọn dẹp về nguyên trạng. Phần còn lại duy nhất của DB mode chưa chạm tới là thao tác qua **phiên đăng nhập Admin UI** (mục 3.2).
 2. **App-level E2E bằng tài khoản admin thật** (đăng nhập → upload truyện → đọc truyện từ B2 → truyện trộn nhiều kho): **BLOCKED** vì `.env` không có `ADMIN_PASSWORD` (đúng chủ đích bảo mật). Nếu muốn chạy `tests/integration.test.ts`, đặt tạm `ADMIN_PASSWORD` là mật khẩu Supabase Auth hiện tại của admin vào `.env` local, chạy, rồi xóa lại.
 3. **Upload trực tiếp từ browser lên B2**: phụ thuộc CORS của bucket B2 (cấu hình phía Backblaze, ngoài code). Đường presigned PUT đã được kiểm chứng ở tầng ký URL + lệnh PUT tương đương bằng adapter; luồng qua UI sẽ fallback proxy ≤4MB tới khi bật CORS cho B2.
-4. **Migration job qua UI với dữ liệu thật**: cơ chế copy/verify đã PASS ở tầng adapter/manager; job orchestration (batch/pause/resume) được bao phủ bởi typecheck + logic dùng chung đường copy đó, nhưng chưa chạy job hoàn chỉnh trên API vì cần (1) và (2).
+4. **Migration job qua giao diện Admin**: orchestration ở tầng service đã PASS (tạo job persisted → run batch → verify → đổi provider → sync counters). Phần bấm nút trên UI qua phiên đăng nhập thật vẫn chờ điều kiện ở mục 3.2 — logic API/UI đã compile và nối đúng contract.
