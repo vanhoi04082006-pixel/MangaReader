@@ -23,7 +23,7 @@ import { chunkedSelectIn } from "@/lib/postgrest-chunk";
 import { decryptSecret, maskSecret, parseEncryptionKey } from "./crypto";
 import { createAdapter } from "./s3-adapter";
 import {
-  gbToBytes,
+  gbDecimalToBytes,
   type ProviderHealth,
   type ProviderType,
   type StorageProviderAdapter,
@@ -139,9 +139,9 @@ export function envProviderDefs(): EnvProviderDef[] {
       endpoint: env.r2.endpoint,
       region: "auto",
       priority: 1,
-      freeQuotaBytes: gbToBytes(env.r2.freeQuotaGb),
-      quotaBytes: gbToBytes(env.r2.freeQuotaGb),
-      thresholdBytes: gbToBytes(env.r2.maxStorageGb),
+      freeQuotaBytes: gbDecimalToBytes(env.r2.freeQuotaGb),
+      quotaBytes: gbDecimalToBytes(env.r2.freeQuotaGb),
+      thresholdBytes: gbDecimalToBytes(env.r2.maxStorageGb),
       accessKeyId: env.r2.accessKeyId,
       secretAccessKey: env.r2.secretAccessKey,
     });
@@ -155,9 +155,9 @@ export function envProviderDefs(): EnvProviderDef[] {
       endpoint: env.b2.endpoint ?? "https://s3.us-east-005.backblazeb2.com",
       region: env.b2.region ?? "us-east-005",
       priority: 2,
-      freeQuotaBytes: gbToBytes(env.b2.freeQuotaGb),
-      quotaBytes: gbToBytes(env.b2.freeQuotaGb),
-      thresholdBytes: gbToBytes(env.b2.maxStorageGb),
+      freeQuotaBytes: gbDecimalToBytes(env.b2.freeQuotaGb),
+      quotaBytes: gbDecimalToBytes(env.b2.freeQuotaGb),
+      thresholdBytes: gbDecimalToBytes(env.b2.maxStorageGb),
       accessKeyId: env.b2.accessKeyId,
       secretAccessKey: env.b2.secretAccessKey,
     });

@@ -110,9 +110,12 @@ export function getEnv() {
       secretAccessKey: str("R2_SECRET_ACCESS_KEY"),
       bucket: str("R2_BUCKET_NAME", "manga-storage"),
       endpoint: str("R2_ENDPOINT"),
-      // Han muc mien phi cua R2 (GB = GiB dung quy uoc app) va nguong chan upload.
+      // Han muc mien phi cua R2 (GB THAP PHAN 10^9 nhu cach nha cung cap tinh tien)
+      // va nguong chan upload. Mac dinh 9.9GB thap phan = 9.900.000.000 bytes:
+      // toi da hoa dung luong free tier ma khong bao gio bi tinh phi (Cloudflare
+      // lam tron len don vi GB ke tiep khi vuot nguong).
       freeQuotaGb: positiveGbFromEnv("R2_FREE_QUOTA_GB", 10),
-      maxStorageGb: positiveGbFromEnv("R2_MAX_STORAGE_GB", 9.5),
+      maxStorageGb: positiveGbFromEnv("R2_MAX_STORAGE_GB", 9.9),
     },
     b2: {
       bucketId: str("B2_BUCKET_ID"),
@@ -122,7 +125,7 @@ export function getEnv() {
       endpoint: str("B2_ENDPOINT", "https://s3.us-east-005.backblazeb2.com"),
       region: str("B2_REGION", "us-east-005"),
       freeQuotaGb: positiveGbFromEnv("B2_FREE_QUOTA_GB", 10),
-      maxStorageGb: positiveGbFromEnv("B2_MAX_STORAGE_GB", 9.5),
+      maxStorageGb: positiveGbFromEnv("B2_MAX_STORAGE_GB", 9.9),
     },
     storage: {
       strategy: str("STORAGE_STRATEGY", "priority-fill"),
@@ -136,9 +139,9 @@ export function getEnv() {
     // LUU Y: truoc day day la STORAGE_QUOTA_GB mac dinh 100 — khong con dung nua:
     // 100GB la so app tu dat, khong phai han muc that cua R2/B2 (10GB free/kho).
     storageQuotaBytes:
-      positiveGbFromEnv("R2_MAX_STORAGE_GB", 9.5) * 1024 * 1024 * 1024 +
+      positiveGbFromEnv("R2_MAX_STORAGE_GB", 9.9) * 1_000_000_000 +
       (str("B2_BUCKET_NAME") && str("B2_ACCESS_KEY_ID") && str("B2_SECRET_ACCESS_KEY")
-        ? positiveGbFromEnv("B2_MAX_STORAGE_GB", 9.5) * 1024 * 1024 * 1024
+        ? positiveGbFromEnv("B2_MAX_STORAGE_GB", 9.9) * 1_000_000_000
         : 0),
     signedUrlExpiry: Math.min(
       positiveIntFromEnv("SIGNED_URL_EXPIRY_SECONDS", 3600),

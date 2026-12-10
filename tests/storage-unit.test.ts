@@ -41,7 +41,26 @@ import {
   normalizeStorageError,
   withRetry,
 } from "../src/lib/storage/s3-adapter";
-import { StorageProviderError } from "../src/lib/storage/types";
+import {
+  StorageProviderError,
+  gbDecimalToBytes,
+} from "../src/lib/storage/types";
+
+describe("free-tier cap theo GB thap phan (khong ton chi phi)", () => {
+  test("10GB thap phan = 10.000.000.000 bytes (it hon 10 GiB)", () => {
+    expect(gbDecimalToBytes(10)).toBe(10_000_000_000);
+    expect(gbDecimalToBytes(9.9)).toBe(9_900_000_000);
+    expect(gbDecimalToBytes(10)).toBeLessThan(10 * 1024 * 1024 * 1024);
+  });
+
+  test("nguong 99% cua free tier van chua duoc anh lon + reserved nho", () => {
+    const p = cap({ id: "x", quotaBytes: 10_000_000_000, thresholdBytes: 9_900_000_000, freeQuotaBytes: 10_000_000_000 });
+    expect(canFit(p, 50_000_000)).toBe(true); // anh 50MB khi con trong -> vao duoc
+    const nearlyFull = { ...p, usedBytes: 9_900_000_000 - 10_000_000 };
+    expect(canFit(nearlyFull, 5_000_000)).toBe(true); // vua 5MB trong 10MB con lai
+    expect(canFit(nearlyFull, 50_000_000)).toBe(false); // anh 50MB khong vua -> spill kho tiep theo
+  });
+});
 
 const GiB = 1024 * 1024 * 1024;
 const KEY_A = "a".repeat(64);

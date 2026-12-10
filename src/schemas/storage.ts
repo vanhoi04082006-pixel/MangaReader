@@ -14,6 +14,14 @@ const gbField = (label: string) =>
     .positive(`${label} phải lớn hơn 0`)
     .max(1_000_000, `${label} vượt quá mức hợp lý`);
 
+/** So bytes chinh xac (uu tien hon truong GB khi gui len) — dung cho cap free-tier thap phan dung 10^9. */
+const bytesField = (label: string) =>
+  z
+    .number({ message: `${label} phải là số nguyên bytes` })
+    .int(`${label} phải là số nguyên bytes`)
+    .positive(`${label} phải lớn hơn 0`)
+    .max(1_000_000_000_000_000, `${label} vượt quá mức hợp lý`);
+
 export const storageProviderCreateSchema = z
   .object({
     name: z.string().trim().min(1, "Tên kho không được trống").max(80),
@@ -31,6 +39,10 @@ export const storageProviderCreateSchema = z
     freeQuotaGb: gbField("Hạn mức miễn phí"),
     quotaGb: gbField("Hạn mức cấu hình"),
     thresholdGb: gbField("Ngưỡng ngừng upload"),
+    // Bytes chinh xac (thap phan) —neu gui len thi thang khi tinh cap, ghi de GB o tren
+    freeQuotaBytes: bytesField("Hạn mức miễn phí (bytes)").optional(),
+    quotaBytes: bytesField("Hạn mức cấu hình (bytes)").optional(),
+    thresholdBytes: bytesField("Ngưỡng ngừng upload (bytes)").optional(),
     priority: z.number().int().min(1).max(10000).default(100),
     enabled: z.boolean().default(true),
     readOnly: z.boolean().default(false),
@@ -54,6 +66,9 @@ export const storageProviderUpdateSchema = z
     freeQuotaGb: gbField("Hạn mức miễn phí").optional(),
     quotaGb: gbField("Hạn mức cấu hình").optional(),
     thresholdGb: gbField("Ngưỡng ngừng upload").optional(),
+    freeQuotaBytes: bytesField("Hạn mức miễn phí (bytes)").optional(),
+    quotaBytes: bytesField("Hạn mức cấu hình (bytes)").optional(),
+    thresholdBytes: bytesField("Ngưỡng ngừng upload (bytes)").optional(),
     priority: z.number().int().min(1).max(10000).optional(),
     enabled: z.boolean().optional(),
     readOnly: z.boolean().optional(),

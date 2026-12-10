@@ -1053,11 +1053,11 @@ describe("getEnv numeric knobs (R2_MAX_STORAGE_GB / B2_* / SIGNED_URL_EXPIRY_SEC
     delete process.env.B2_SECRET_ACCESS_KEY;
   });
 
-  test("mac dinh: chi R2 9.5GB, B2 endpoint/region mac dinh, expiry 3600s", () => {
+  test("mac dinh: chi R2 9.9GB thap phan (9.9e9 bytes), B2 endpoint/region mac dinh, expiry 3600s", () => {
     const env = getEnv();
-    expect(env.storageQuotaBytes).toBe(9.5 * 1024 * 1024 * 1024);
-    expect(env.r2.maxStorageGb).toBe(9.5);
-    expect(env.b2.maxStorageGb).toBe(9.5);
+    expect(env.storageQuotaBytes).toBe(9.9 * 1_000_000_000);
+    expect(env.r2.maxStorageGb).toBe(9.9);
+    expect(env.b2.maxStorageGb).toBe(9.9);
     expect(env.b2.endpoint).toBe("https://s3.us-east-005.backblazeb2.com");
     expect(env.b2.region).toBe("us-east-005");
     expect(env.signedUrlExpiry).toBe(3600);
@@ -1071,13 +1071,13 @@ describe("getEnv numeric knobs (R2_MAX_STORAGE_GB / B2_* / SIGNED_URL_EXPIRY_SEC
     process.env.B2_MAX_STORAGE_GB = "9.5";
     process.env.SIGNED_URL_EXPIRY_SECONDS = "600";
     const env = getEnv();
-    expect(env.storageQuotaBytes).toBe((5 + 9.5) * 1024 * 1024 * 1024);
+    expect(env.storageQuotaBytes).toBe((5 + 9.5) * 1_000_000_000);
     expect(env.signedUrlExpiry).toBe(600);
   });
 
   test("STORAGE_QUOTA_GB cu khong con anh huong (ke ca gia tri rac)", () => {
     process.env.STORAGE_QUOTA_GB = "unlimited";
-    expect(getEnv().storageQuotaBytes).toBe(9.5 * 1024 * 1024 * 1024);
+    expect(getEnv().storageQuotaBytes).toBe(9.9 * 1_000_000_000);
   });
 
   test("gia tri khong parse duoc -> THROW (fail closed, khong bao gio NaN)", () => {

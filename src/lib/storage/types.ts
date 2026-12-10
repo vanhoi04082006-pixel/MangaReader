@@ -151,3 +151,15 @@ export const GIB = 1024 * 1024 * 1024;
 export function gbToBytes(gb: number): number {
   return Math.round(gb * GIB);
 }
+
+/**
+ * 1 GB thap phan = 10^9 bytes — don vi dung cho FREE TIER cua nha cung cap.
+ * Cloudflare lam tron len don vi GB ke tiep khi tinh tien (10.1GB -> tinh 11
+ * GB-month), nen de dam bao KHONG ton chi phi, cap phai tinh theo GB thap
+ * phan: free tier 10GB = dung 10.000.000.000 bytes (it hon 10 GiB ~737MB).
+ */
+export const GB_DECIMAL = 1_000_000_000;
+
+export function gbDecimalToBytes(gb: number): number {
+  return Math.round(gb * GB_DECIMAL);
+}

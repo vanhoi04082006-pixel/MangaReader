@@ -111,6 +111,14 @@ export const POST = withErrorHandling(async (req: NextRequest) => {
     throw err;
   }
 
+  // Bytes chinh xac (thap phan) thang truong GB khi ca hai deu duoc gui len
+  const freeBytes = input.freeQuotaBytes ?? gbToBytes(input.freeQuotaGb);
+  const quotaB = input.quotaBytes ?? gbToBytes(input.quotaGb);
+  const thrB = input.thresholdBytes ?? gbToBytes(input.thresholdGb);
+  if (thrB > quotaB) {
+    return fail("Ngưỡng ngừng upload phải nhỏ hơn hoặc bằng hạn mức cấu hình.", 400, "bad_threshold");
+  }
+
   const code = slugifyCode(input.name, input.providerType);
   const { data, error } = await supabase
     .from("storage_providers")
@@ -124,9 +132,9 @@ export const POST = withErrorHandling(async (req: NextRequest) => {
       credential_source: "db",
       encrypted_access_key_id: encryptSecret(input.accessKeyId, process.env.STORAGE_ENCRYPTION_KEY),
       encrypted_secret_access_key: encryptSecret(input.secretAccessKey, process.env.STORAGE_ENCRYPTION_KEY),
-      free_quota_bytes: gbToBytes(input.freeQuotaGb),
-      quota_bytes: gbToBytes(input.quotaGb),
-      threshold_bytes: gbToBytes(input.thresholdGb),
+      free_quota_bytes: freeBytes,
+      quota_bytes: quotaB,
+      threshold_bytes: thrB,
       priority: input.priority,
       enabled: input.enabled,
       read_only: input.readOnly,
