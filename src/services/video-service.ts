@@ -767,7 +767,7 @@ export async function createImportBatch(
 
 export async function markItemUploaded(
   itemId: string,
-  input: { stagingObjectKey: string; stagingFileSize: number; thumbnailObjectKey?: string | null; thumbnailFileSize?: number | null }
+  input: { stagingObjectKey: string; stagingFileSize: number; thumbnailObjectKey?: string | null; thumbnailFileSize?: number | null; direct?: boolean }
 ) {
   const { data: item } = await supabase.from("video_import_items").select("*").eq("id", itemId).maybeSingle();
   if (!item) throw new ApiError("Không tìm thấy item import.", 404, "not_found");
@@ -790,6 +790,39 @@ export async function markItemUploaded(
     });
     await confirmObjectRow(input.thumbnailObjectKey, thumbRow.status, input.thumbnailFileSize);
     await supabase.from("video_episodes").update({ thumbnail_key: input.thumbnailObjectKey, updated_at: new Date().toISOString() }).eq("id", ep.id);
+  }
+
+  // Che do truc tiep (khong nen): dang ky staging lam nguon phat chinh luon, khong tao job
+  if (input.direct) {
+    const ext = input.stagingObjectKey.match(/\.([a-z0-9]+)$/i)?.[1]?.toLowerCase() ?? "";
+    const containerMap: Record<string, string> = { mp4: "mp4", mkv: "mkv", webm: "webm", mov: "mov", avi: "avi", m4v: "m4v" };
+    await supabase.from("video_sources").update({ is_playback_primary: false }).eq("episode_id", ep.id);
+    const { data: src, error: srcErr } = await supabase
+      .from("video_sources")
+      .insert({
+        episode_id: ep.id,
+        storage_provider_id: stagingRow.storage_provider_id ?? null,
+        object_key: input.stagingObjectKey,
+        mime_type: stagingRow.mime_type ?? null,
+        container: containerMap[ext] ?? ext ?? null,
+        file_size: input.stagingFileSize,
+        original_file_size: input.stagingFileSize,
+        compression_ratio: 1,
+        is_original: true,
+        is_playback_primary: true,
+        processing_status: "READY",
+      })
+      .select("id")
+      .single();
+    if (srcErr) throw new ApiError(`Đăng ký nguồn phát trực tiếp thất bại: ${srcErr.message}`, 500);
+    await supabase.from("video_episodes").update({ processing_status: "READY", updated_at: new Date().toISOString() }).eq("id", ep.id);
+    await supabase.from("video_import_items").update({
+      staging_object_key: input.stagingObjectKey,
+      thumbnail_object_key: input.thumbnailObjectKey ?? null,
+      status: "COMPLETED", updated_at: new Date().toISOString(),
+    }).eq("id", item.id);
+    await recountBatch(item.batch_id);
+    return { itemId: item.id, jobId: null, episodeId: ep.id, direct: true, sourceId: (src as { id: string }).id };
   }
 
   const { data: job, error: jErr } = await supabase

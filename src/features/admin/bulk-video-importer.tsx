@@ -69,6 +69,7 @@ export function BulkVideoImporter({
   const [rows, setRows] = useState<RowState[]>([]);
   const [filesByName, setFilesByName] = useState<Map<string, File>>(new Map());
   const [profile, setProfile] = useState<CompressionProfileKey>("balanced");
+  const [directMode, setDirectMode] = useState(false);
   const [seasonDefault, setSeasonDefault] = useState(1);
   const [running, setRunning] = useState(false);
   const [doneCount, setDoneCount] = useState(0);
@@ -221,6 +222,7 @@ export function BulkVideoImporter({
               stagingFileSize: videoFile.size,
               thumbnailObjectKey: thumbKey,
               thumbnailFileSize: thumbSize,
+              direct: directMode,
             });
             updateRow(row.key, { uploadState: "done" });
           } catch (e) {
@@ -322,6 +324,18 @@ export function BulkVideoImporter({
                   ))}
                 </SelectContent>
               </Select>
+            </label>
+            <label className="flex cursor-pointer items-center gap-2 text-sm">
+              <Checkbox
+                checked={directMode}
+                onCheckedChange={(v) => setDirectMode(v === true)}
+                disabled={running}
+                aria-label="Upload trực tiếp không nén"
+              />
+              <span>
+                Upload trực tiếp, không nén
+                <span className="block text-xs text-muted-foreground">Phát ngay bằng file gốc, không cần worker</span>
+              </span>
             </label>
             <span className="text-sm text-muted-foreground">
               {rows.length} tập nhận diện · {includedCount} sẽ nhập · tổng video gốc {(totalOriginalBytes / 1e9).toFixed(2)} GB

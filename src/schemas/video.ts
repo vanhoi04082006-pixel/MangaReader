@@ -66,6 +66,8 @@ export const videoItemUploadedSchema = z.object({
   stagingFileSize: z.number().int().positive().max(2 * 1024 * 1024 * 1024),
   thumbnailObjectKey: z.string().max(500).optional().nullable(),
   thumbnailFileSize: z.number().int().positive().max(20 * 1024 * 1024).optional().nullable(),
+  /** true = phat thang file goc (khong qua worker nen, khong tao job) */
+  direct: z.boolean().default(false),
 });
 
 export const videoProgressSchema = z.object({

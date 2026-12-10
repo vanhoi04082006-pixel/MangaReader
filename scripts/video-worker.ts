@@ -21,7 +21,7 @@
 // =============================================================
 
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, rmSync, statSync, readFileSync } from "node:fs";
+import { createWriteStream, existsSync, mkdirSync, rmSync, statSync, readFileSync } from "node:fs";
 import { tmpdir, hostname } from "node:os";
 import { join, extname } from "node:path";
 import { resolveEncodeParams, resolveProfile, type ProbeInfo } from "../src/lib/video/profiles";
@@ -210,11 +210,55 @@ async function processJob(claimedInput: any) {
     const ext = extname(job.source_object_key || "") || ".mp4";
     const inputPath = join(workDir, `input${ext}`);
 
-    // Tai staging tu storage qua presigned GET (downloadUrl tu server)
+    // Tai staging tu storage qua presigned GET (downloadUrl tu server).
+    // Uu tien curl.exe (Schannel — on dinh voi file lon/keo dai tren Windows);
+    // fallback fetch-stream co stall-timeout neu khong co curl.
     await reportProgress(jobId, "ANALYZING", 2);
-    const dl = await fetch(claimed.downloadUrl);
-    if (!dl.ok) throw new Error(`Tai staging fail HTTP ${dl.status}`);
-    await Bun.write(inputPath, dl);
+    {
+      const curlProc = Bun.spawn([
+        "curl.exe", "-sS", "--fail", "--retry", "3", "--retry-delay", "5",
+        "--connect-timeout", "30", "-o", inputPath, claimed.downloadUrl,
+      ], { stdout: "pipe", stderr: "pipe" });
+      const curlCode = await curlProc.exited;
+      if (curlCode !== 0) {
+        const errText = await new Response(curlProc.stderr).text().catch(() => "");
+        console.log(`[worker] curl tai staging loi exit=${curlCode}, fallback fetch-stream: ${errText.split(/\r?\n/).filter(Boolean).slice(-1).join(" ")}`);
+        const dl = await fetch(claimed.downloadUrl, { signal: AbortSignal.timeout(30_000) });
+        if (!dl.ok) throw new Error(`Tai staging fail HTTP ${dl.status}`);
+        if (!dl.body) throw new Error("Tai staging: response khong co body");
+        const reader = dl.body.getReader();
+        const sink = createWriteStream(inputPath);
+        let downloaded = 0;
+        let lastLogAt = 0;
+        for (;;) {
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          const stall = new Promise<never>((_, rej) => {
+            timer = setTimeout(() => rej(new Error("DOWNLOAD_STALL: 45s khong co du lieu — se thu lai")), 45_000);
+          });
+          let chunk: Awaited<ReturnType<typeof reader.read>>;
+          try {
+            chunk = await Promise.race([reader.read(), stall]);
+          } finally {
+            if (timer) clearTimeout(timer);
+          }
+          if (chunk.done) break;
+          const canContinue = sink.write(chunk.value);
+          downloaded += chunk.value.byteLength;
+          if (!canContinue) await new Promise<void>((r) => sink.once("drain", () => r()));
+          if (downloaded - lastLogAt > 25 * 1024 * 1024) {
+            lastLogAt = downloaded;
+            console.log(`[worker] tai staging ${jobId}: ${(downloaded / 1048576).toFixed(0)} MB`);
+          }
+        }
+        await new Promise<void>((resolve, reject) => {
+          sink.on("finish", resolve);
+          sink.on("error", reject);
+          sink.end();
+        });
+      } else {
+        console.log(`[worker] tai staging ${jobId} xong: ${(statSync(inputPath).size / 1048576).toFixed(0)} MB (curl)`);
+      }
+    }
     const inputSize = statSync(inputPath).size;
     if (!freeTempSpaceOk(inputSize)) throw new Error("DISK_FULL: khong du dung luong tam de encode");
 
