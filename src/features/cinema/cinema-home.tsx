@@ -34,13 +34,8 @@ export function CinemaHome() {
       {featured.isLoading ? (
         <Skeleton className="h-[340px] w-full rounded-xl sm:h-[420px]" />
       ) : hero ? (
-        <section aria-label="Phim nổi bật" className="relative overflow-hidden rounded-xl border border-border bg-card">
-          {/* Nen am mo (blur) tu chinh anh bia — poster chinh van hien thi tron ven ben duoi */}
-          {hero.coverUrl && (
-            <img src={hero.coverUrl} alt="" aria-hidden className="absolute inset-0 h-full w-full scale-110 object-cover opacity-25 blur-md" />
-          )}
-          <div className="absolute inset-0 bg-gradient-to-r from-background/95 via-background/70 to-background/30" />
-          <div className="relative flex items-center gap-5 p-5 sm:gap-8 sm:p-8">
+        <section aria-label="Phim nổi bật" className="overflow-hidden rounded-xl border border-border bg-card bg-gradient-to-br from-card via-card to-muted/50">
+          <div className="flex items-center gap-5 p-5 sm:gap-8 sm:p-8">
             {hero.coverUrl ? (
               <div className="w-32 shrink-0 overflow-hidden rounded-lg border border-border shadow-lg sm:w-48">
                 <img src={hero.coverUrl} alt={`Poster ${hero.title}`} className="aspect-[2/3] h-full w-full object-cover" />
