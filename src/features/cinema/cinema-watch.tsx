@@ -15,6 +15,7 @@ import {
   Pause,
   PictureInPicture2,
   Play,
+  Minimize,
   RotateCcw,
   RotateCw,
   Volume2,
@@ -47,6 +48,7 @@ export function CinemaWatch({ seriesId, episodeId }: { seriesId: string; episode
   const [muted, setMuted] = useState(false);
   const [rate, setRate] = useState(1);
   const [controlsVisible, setControlsVisible] = useState(true);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [videoError, setVideoError] = useState(false);
   const [autoNext] = useState(() => {
     try { return localStorage.getItem("mr-cinema-autonext") === "1"; } catch { return false; }
@@ -138,6 +140,17 @@ export function CinemaWatch({ seriesId, episodeId }: { seriesId: string; episode
     else void wrap.requestFullscreen().catch(() => undefined);
   }, []);
 
+  // Dong bo icon nut phong to voi trang thai thuc te (ke ca khi thoat bang Esc)
+  useEffect(() => {
+    const onFsChange = () => {
+      const fs = Boolean(document.fullscreenElement);
+      setIsFullscreen(fs);
+      if (fs) pokeControls();
+    };
+    document.addEventListener("fullscreenchange", onFsChange);
+    return () => document.removeEventListener("fullscreenchange", onFsChange);
+  }, [pokeControls]);
+
   // Keyboard shortcuts
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -198,6 +211,11 @@ export function CinemaWatch({ seriesId, episodeId }: { seriesId: string; episode
             className={cn("group relative aspect-video w-full overflow-hidden rounded-xl bg-black", !controlsVisible && playing && "cursor-none")}
             onMouseMove={pokeControls}
             onTouchStart={pokeControls}
+            onDoubleClick={() => {
+              // Tren mobile double-tap la thao tac tua ±10s — chi phong to bang double-click tren desktop
+              if (window.matchMedia("(max-width: 1023px)").matches) return;
+              toggleFullscreen();
+            }}
           >
             <video
               ref={videoRef}
@@ -331,8 +349,8 @@ export function CinemaWatch({ seriesId, episodeId }: { seriesId: string; episode
                     <PictureInPicture2 className="h-5 w-5" aria-hidden />
                   </button>
                   <Captions className="hidden" aria-hidden />
-                  <button type="button" onClick={toggleFullscreen} aria-label="Toàn màn hình" className="rounded-md p-1.5 hover:bg-white/15">
-                    <Maximize className="h-5 w-5" aria-hidden />
+                  <button type="button" onClick={toggleFullscreen} aria-label={isFullscreen ? "Thoát toàn màn hình" : "Toàn màn hình"} title={isFullscreen ? "Thoát toàn màn hình" : "Toàn màn hình"} className="rounded-md bg-white/10 p-1.5 hover:bg-white/20">
+                    {isFullscreen ? <Minimize className="h-5 w-5" aria-hidden /> : <Maximize className="h-5 w-5" aria-hidden />}
                   </button>
                 </div>
               </div>
