@@ -212,6 +212,7 @@ export async function getSeries(id: string, opts: { publishedOnly?: boolean } = 
     episodes: (eps ?? []).map((e: any) => ({
       id: e.id,
       seriesId: e.series_id,
+      seriesTitle: (row as any).title ?? null,
       episodeNumber: e.episode_number,
       episodeSort: e.episode_sort,
       seasonNumber: e.season_number,
@@ -655,6 +656,7 @@ export async function getPlayback(episodeId: string, userId: string) {
   return {
     episodeId: ep.id,
     seriesId: ep.series_id,
+    seriesTitle: (series as any)?.title ?? null,
     episodeNumber: ep.episode_number,
     seasonNumber: ep.season_number,
     title: ep.title ?? null,

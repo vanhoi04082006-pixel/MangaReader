@@ -304,6 +304,7 @@ export interface VideoGenreDto {
 export interface VideoEpisodeDto {
   id: string;
   seriesId: string;
+  seriesTitle?: string | null;
   episodeNumber: string;
   episodeSort: number;
   seasonNumber: number;
@@ -370,6 +371,7 @@ export interface WatchHistoryDto {
 export interface PlaybackDto {
   episodeId: string;
   seriesId: string;
+  seriesTitle: string | null;
   episodeNumber: string;
   seasonNumber: number;
   title: string | null;

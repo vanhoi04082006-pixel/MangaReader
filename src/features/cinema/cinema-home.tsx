@@ -83,9 +83,9 @@ export function CinemaHome() {
                 href={`#/cinema/watch/${item.seriesId}/${item.episodeId}`}
                 className="press-feedback group w-60 shrink-0 snap-start focus-visible:outline-none"
               >
-                <div className="relative aspect-video overflow-hidden rounded-lg border border-border bg-muted">
+                <div className="relative aspect-video overflow-hidden rounded-lg border border-border bg-black">
                   {(item.thumbnailUrl || item.coverUrl) && (
-                    <img src={item.thumbnailUrl || item.coverUrl || ""} alt="" loading="lazy" className="h-full w-full object-cover" />
+                    <img src={item.thumbnailUrl || item.coverUrl || ""} alt="" loading="lazy" className="h-full w-full object-contain" />
                   )}
                   <span className="absolute inset-x-0 bottom-0 h-1.5 bg-white/20">
                     <span className="block h-full bg-primary" style={{ width: `${Math.min(100, item.percent)}%` }} />
@@ -96,9 +96,9 @@ export function CinemaHome() {
                     </span>
                   </span>
                 </div>
-                <p className="mt-1.5 line-clamp-1 text-sm font-semibold group-hover:text-primary">{item.title}</p>
+                <p className="mt-1.5 line-clamp-1 text-sm font-semibold group-hover:text-primary">{item.title} - Tập {item.episodeNumber}</p>
                 <p className="truncate text-xs text-muted-foreground">
-                  Tập {item.episodeNumber} · còn {formatDuration(Math.max(0, item.durationSec - item.positionSec))}
+                  còn {formatDuration(Math.max(0, item.durationSec - item.positionSec))}
                 </p>
               </a>
             ))}
