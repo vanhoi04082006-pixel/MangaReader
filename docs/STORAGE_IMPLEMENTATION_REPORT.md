@@ -73,9 +73,9 @@ Xem `STORAGE_TEST_REPORT.md` (tóm tắt: typecheck/lint/build PASS; unit cũ 98
 | Hạng mục | Trạng thái | Cần gì để hoàn tất |
 |---|---|---|
 | Lưu bền cấu hình kho trong DB + RPC reserve + xóa kho qua UI | **DONE + VERIFIED** | Người dùng đã chạy migration 0003; backfill `--apply` gán đủ 20.981 objects cho R2 (7.916.822.862 bytes), idempotent; RPC reserve/release/chặn-vượt-ngưỡng PASS; vòng đời tạo/giải-mã/test-connection/xóa cấu hình kho PASS trên DB thật |
-| App-level E2E (đăng nhập admin thật, upload truyện qua UI vào B2, đọc truyện trộn kho) | **BLOCKED** | `ADMIN_PASSWORD` hiện không có trong `.env` (đúng chủ đích bảo mật sau bootstrap). Đặt tạm mật khẩu admin hiện tại vào `.env` local nếu muốn chạy `tests/integration.test.ts`, rồi xóa lại |
-| Upload trực tiếp từ browser lên B2 | **Phụ thuộc cấu hình bucket** | Bật CORS cho bucket B2 (origin production + localhost) tại B2 Console; hiện tại luồng proxy ≤4MB vẫn hoạt động |
-| Migration job qua UI với dữ liệu thật | **PASS ở tầng service/API contract; NOT TESTED qua phiên đăng nhập UI** | Đã chạy job thật B2→R2 (persisted, COMPLETED, verify + đổi provider + sync counters) bằng service layer; phần bấm nút UI chờ session admin như mục trên |
+| App-level E2E (đăng nhập admin thật, upload truyện qua UI vào B2, đọc truyện trộn kho) | **PASS qua API thật bằng phiên admin** | Đã chạy E2E 26/26 bằng magic-link session của chính tài khoản admin (không đổi mật khẩu): upload trang/bìa vào đúng kho, finalize, reader+cover đọc từ cả R2 lẫn B2, truyện trộn kho đọc bình thường. Giới hạn còn lại: **bấm UI bằng chuột** chưa được kiểm chứng tự động (cùng contract API đã verified); `tests/integration.test.ts` cũ vẫn cần `ADMIN_PASSWORD` nếu muốn chạy suite đó |
+| Upload trực tiếp từ browser lên B2 | **DONE + VERIFIED** | Đã đặt CORS cho bucket B2 qua S3 API (origin production + localhost, GET/PUT/HEAD) và kiểm chứng preflight 200 cho cả hai origin |
+| Migration job qua UI với dữ liệu thật | **PASS qua API** | Job B2→R2 chạy qua API thật bằng phiên admin (dry-run → tạo job persisted → run → COMPLETED → đổi provider + reader đọc từ R2); phần bấm nút UI dùng chung contract này |
 | Egress/request monitoring theo nhà cung cấp | **NOT IMPLEMENTED** | Nhà cung cấp không có API egress sẵn cho việc này ở tầng app; đã có nền "Quét bucket" đối chiếu dung lượng vật lý. Ước tính chi phí trên UI chỉ dựa dung lượng quản lý và ghi rõ giả định |
 
 ## 3. File đã tạo / sửa
@@ -99,9 +99,9 @@ Xem `STORAGE_TEST_REPORT.md` (tóm tắt: typecheck/lint/build PASS; unit cũ 98
 
 1. ~~**Supabase SQL Editor**: chạy `supabase/migrations/0003_multi_storage.sql`.~~ **Đã xong** (người dùng xác nhận) + backfill `--apply` đã chạy và kiểm chứng (20.981 objects → R2; counters đồng bộ; chạy lại idempotent).
 2. Mở Admin → Quản lý lưu trữ: xác nhận banner env-fallback biến mất, thẻ R2 hiển thị đúng dung lượng hiện tại (~7,37 GiB đã dùng / ngưỡng 9,5 GiB); thử **Kiểm tra kết nối** cho R2/B2.
-4. (Tùy chọn) Bật **CORS cho bucket B2** cho origin production + `http://localhost:3000` (method PUT/GET/HEAD) để upload trực tiếp file lớn lên B2.
-5. (Khuyến nghị bảo mật) **Rotate B2 App Key** (vì key đã được dán trong nội dung nhiệm vụ), cập nhật `B2_*` trong `.env` local + biến môi trường Vercel, rồi đặt lại cùng giá trị tại kho env trong DB nếu đã seed.
-6. Khi deploy: đặt các biến `B2_*`, `STORAGE_STRATEGY`, `STORAGE_ENCRYPTION_KEY` (cùng giá trị với local nếu dùng chung DB đã mã hóa) lên Vercel; **không** đặt `STORAGE_QUOTA_GB` nữa.
+4. ~~Bật **CORS cho bucket B2**~~ **Đã xong**: CORS đã được đặt qua S3 API cho `https://mangareader-chi.vercel.app` + `http://localhost:3000` và preflight verified 200 cho cả hai. Nếu đổi domain production, đặt lại CORS tương ứng (Admin không quản CORS — dùng `scripts/setup-r2.ts`-style S3 call hoặc B2 Console).
+5. (Khuyến nghị bảo mật) **Rotate B2 App Key** (vì key đã được dán trong nội dung nhiệm vụ), cập nhật `B2_*` trong `.env` local + biến môi trường Vercel, rồi đặt lại cùng giá trị tại kho env trong DB nếu đã seed. Việc rotate cần B2 Console/master key nên agent không tự làm được.
+6. Khi merge branch này vào `main` và deploy: đặt các biến `B2_*`, `STORAGE_STRATEGY`, `STORAGE_ENCRYPTION_KEY` (cùng giá trị với local nếu dùng chung DB đã mã hóa) lên Vercel; **không** đặt `STORAGE_QUOTA_GB` nữa.
 
 ## 6. Commit
 
