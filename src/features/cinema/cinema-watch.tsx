@@ -55,7 +55,7 @@ export function CinemaWatch({ seriesId, episodeId }: { seriesId: string; episode
   const [showSettings, setShowSettings] = useState(false);
   const [locked, setLocked] = useState(false);
   const [videoError, setVideoError] = useState(false);
-  const [autoNext] = useState(() => {
+  const [autoNext, setAutoNext] = useState(() => {
     try { return localStorage.getItem("mr-cinema-autonext") === "1"; } catch { return false; }
   });
 
@@ -441,8 +441,8 @@ export function CinemaWatch({ seriesId, episodeId }: { seriesId: string; episode
                 type="checkbox"
                 checked={autoNext}
                 onChange={(e) => {
+                  setAutoNext(e.target.checked);
                   try { localStorage.setItem("mr-cinema-autonext", e.target.checked ? "1" : "0"); } catch {}
-                  location.reload();
                 }}
                 className="h-4 w-4 accent-primary"
               />
