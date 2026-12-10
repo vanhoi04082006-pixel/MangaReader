@@ -19,7 +19,8 @@
     "bootstrap:admin": "bun run scripts/bootstrap-admin.ts",
     "verify:rls": "bun run scripts/verify-rls.ts",
     "r2:setup": "bun run scripts/setup-r2.ts",
-    "test:manga": "bun run scripts/make-test-manga.ts"
+    "test:manga": "bun run scripts/make-test-manga.ts",
+    "worker:video": "bun run scripts/video-worker.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1167.0",

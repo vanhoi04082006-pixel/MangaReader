@@ -1,0 +1,418 @@
+"use client";
+
+// Cinema Watch — trinh phat tu xay tren HTML5 <video> (khong them thu vien lon):
+// play/pause, seek, volume, speed, fullscreen, PiP, phim tat, double-tap seek mobile,
+// tu luu tien do xem (throttle 10s + khi dung/ra khoi trang), tu dong tap tiep theo tuy chon.
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import {
+  Captions,
+  ChevronLeft,
+  ChevronRight,
+  Loader2,
+  Maximize,
+  Pause,
+  PictureInPicture2,
+  Play,
+  RotateCcw,
+  RotateCw,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { EmptyState, ErrorState } from "@/components/common/states";
+import { api } from "@/lib/client/api";
+import { navigate } from "@/lib/client/hash-router";
+import { useVideoSeriesDetail } from "@/hooks/queries";
+import { formatDuration } from "@/features/cinema/cinema-shared";
+import type { PlaybackDto } from "@/types";
+import { cn } from "@/lib/utils";
+
+const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
+
+export function CinemaWatch({ seriesId, episodeId }: { seriesId: string; episodeId: string }) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const hideTimer = useRef<number | null>(null);
+  const resumedRef = useRef(false);
+  const saveTimer = useRef<number | null>(null);
+
+  const [playing, setPlaying] = useState(false);
+  const [buffering, setBuffering] = useState(true);
+  const [current, setCurrent] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [volume, setVolume] = useState(0.8);
+  const [muted, setMuted] = useState(false);
+  const [rate, setRate] = useState(1);
+  const [controlsVisible, setControlsVisible] = useState(true);
+  const [videoError, setVideoError] = useState(false);
+  const [autoNext] = useState(() => {
+    try { return localStorage.getItem("mr-cinema-autonext") === "1"; } catch { return false; }
+  });
+
+  const playback = useQuery<PlaybackDto>({
+    queryKey: ["video-playback", episodeId],
+    queryFn: () => api.get<PlaybackDto>(`/api/video/episodes/${episodeId}/playback`),
+  });
+  const detail = useVideoSeriesDetail(seriesId);
+  const data = playback.data;
+
+  const saveProgress = useCallback(async (pos?: number, dur?: number) => {
+    const v = videoRef.current;
+    const position = pos ?? v?.currentTime ?? 0;
+    const total = dur ?? v?.duration ?? duration;
+    if (!position || !total) return;
+    try {
+      await api.put("/api/video/progress", {
+        seriesId, episodeId, positionSec: position, durationSec: total,
+      });
+    } catch {
+      // Luu tien do loi am tham — khien bao o lan luu ke
+    }
+  }, [seriesId, episodeId, duration]);
+
+  // Resume 1 lan khi co metadata
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v || resumedRef.current || !data) return;
+    const onMeta = () => {
+      if (!resumedRef.current && data.resumePositionSec > 5 && v.duration - data.resumePositionSec > 5) {
+        v.currentTime = data.resumePositionSec;
+      }
+      resumedRef.current = true;
+      setDuration(v.duration || 0);
+    };
+    v.addEventListener("loadedmetadata", onMeta);
+    return () => v.removeEventListener("loadedmetadata", onMeta);
+  }, [data]);
+
+  // Luu tien do dinh ky khi dang phat + khi dung/unmount
+  useEffect(() => {
+    if (!playing) return;
+    saveTimer.current = window.setInterval(() => { void saveProgress(); }, 10_000);
+    return () => { if (saveTimer.current) window.clearInterval(saveTimer.current); };
+  }, [playing, saveProgress]);
+
+  useEffect(() => {
+    return () => {
+      void saveProgress();
+    };
+  }, [episodeId]);
+
+  const pokeControls = useCallback(() => {
+    setControlsVisible(true);
+    if (hideTimer.current) window.clearTimeout(hideTimer.current);
+    hideTimer.current = window.setTimeout(() => setControlsVisible(false), 3000);
+  }, []);
+
+  useEffect(() => {
+    if (playing) pokeControls();
+  }, [playing, pokeControls]);
+
+  const togglePlay = useCallback(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    if (v.paused) { void v.play().catch(() => undefined); }
+    else { v.pause(); void saveProgress(); }
+  }, [saveProgress]);
+
+  const seekBy = useCallback((delta: number) => {
+    const v = videoRef.current;
+    if (!v || !Number.isFinite(v.duration)) return;
+    v.currentTime = Math.min(v.duration, Math.max(0, v.currentTime + delta));
+  }, []);
+
+  const goNext = useCallback(() => {
+    if (data?.nextEpisodeId) navigate(`/cinema/watch/${seriesId}/${data.nextEpisodeId}`);
+  }, [data, seriesId]);
+  const goPrev = useCallback(() => {
+    if (data?.prevEpisodeId) navigate(`/cinema/watch/${seriesId}/${data.prevEpisodeId}`);
+  }, [data, seriesId]);
+
+  const toggleFullscreen = useCallback(() => {
+    const wrap = wrapRef.current;
+    if (!wrap) return;
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+    else void wrap.requestFullscreen().catch(() => undefined);
+  }, []);
+
+  // Keyboard shortcuts
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
+      const v = videoRef.current;
+      if (!v) return;
+      switch (e.key.toLowerCase()) {
+        case " ":
+        case "k":
+          e.preventDefault(); togglePlay(); break;
+        case "arrowright": seekBy(10); break;
+        case "arrowleft": seekBy(-10); break;
+        case "arrowup": e.preventDefault(); v.volume = Math.min(1, v.volume + 0.1); setVolume(v.volume); setMuted(false); break;
+        case "arrowdown": e.preventDefault(); v.volume = Math.max(0, v.volume - 0.1); setVolume(v.volume); break;
+        case "m": v.muted = !v.muted; setMuted(v.muted); break;
+        case "f": toggleFullscreen(); break;
+        case "n": goNext(); break;
+        case "p": goPrev(); break;
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [togglePlay, seekBy, goNext, goPrev]);
+
+  const togglePip = async () => {
+    const v = videoRef.current as any;
+    try {
+      if (document.pictureInPictureElement) await document.exitPictureInPicture();
+      else if (v?.requestPictureInPicture) await v.requestPictureInPicture();
+    } catch {}
+  };
+
+  if (playback.isError) {
+    return <ErrorState message="Không tải được nguồn phát của tập này." onRetry={() => void playback.refetch()} />;
+  }
+  if (!data) {
+    return (
+      <div className="space-y-4">
+        <Skeleton className="aspect-video w-full rounded-xl" />
+        <Skeleton className="h-6 w-1/3" />
+      </div>
+    );
+  }
+
+  const episodes = (detail.data?.episodes ?? []).filter((e) => e.processingStatus === "READY");
+
+  return (
+    <div className="space-y-5">
+      <button type="button" onClick={() => navigate(`/cinema/series/${seriesId}`)} className="inline-flex items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground">
+        <ChevronLeft className="h-4 w-4" aria-hidden /> Về chi tiết phim
+      </button>
+
+      <div className="grid gap-5 xl:grid-cols-[1fr_320px]">
+        <div>
+          <div
+            ref={wrapRef}
+            className={cn("group relative aspect-video w-full overflow-hidden rounded-xl bg-black", !controlsVisible && playing && "cursor-none")}
+            onMouseMove={pokeControls}
+            onTouchStart={pokeControls}
+          >
+            <video
+              ref={videoRef}
+              src={data.url}
+              className="h-full w-full"
+              playsInline
+              preload="metadata"
+              onPlay={() => setPlaying(true)}
+              onPause={() => { setPlaying(false); void saveProgress(); }}
+              onWaiting={() => setBuffering(true)}
+              onPlaying={() => setBuffering(false)}
+              onCanPlay={() => setBuffering(false)}
+              onTimeUpdate={(e) => setCurrent(e.currentTarget.currentTime)}
+              onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)}
+              onEnded={() => {
+                void saveProgress(undefined, undefined);
+                if (autoNext && data.nextEpisodeId) navigate(`/cinema/watch/${seriesId}/${data.nextEpisodeId}`);
+              }}
+              onError={() => setVideoError(true)}
+              onClick={togglePlay}
+            />
+
+            {/* Vung cham truot tren mobile: trai/phai tua 10s */}
+            <button
+              type="button" aria-label="Tua lại 10 giây" className="absolute inset-y-0 left-0 w-1/3 lg:hidden"
+              onDoubleClick={() => seekBy(-10)}
+            />
+            <button
+              type="button" aria-label="Tua tới 10 giây" className="absolute inset-y-0 right-0 w-1/3 lg:hidden"
+              onDoubleClick={() => seekBy(10)}
+            />
+
+            {buffering && !videoError && (
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center" aria-live="polite">
+                <Loader2 className="h-10 w-10 animate-spin text-white/90" aria-hidden />
+                <span className="sr-only">Đang tải video…</span>
+              </div>
+            )}
+
+            {videoError && (
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/80 text-center">
+                <p className="text-sm font-medium text-white">Không phát được video này.</p>
+                <Button size="sm" onClick={() => { setVideoError(false); void playback.refetch(); }}>
+                  Thử lại
+                </Button>
+              </div>
+            )}
+
+            {!playing && !buffering && !videoError && (
+              <button
+                type="button"
+                onClick={togglePlay}
+                aria-label="Phát video"
+                className="absolute inset-0 flex items-center justify-center"
+              >
+                <span className="flex h-16 w-16 items-center justify-center rounded-full bg-primary/90 text-primary-foreground shadow-lg transition-transform hover:scale-105">
+                  <Play className="ml-1 h-7 w-7 fill-current" aria-hidden />
+                </span>
+              </button>
+            )}
+
+            {/* Thanh dieu khien */}
+            <div
+              className={cn(
+                "absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 to-transparent px-3 pb-2.5 pt-10 transition-opacity duration-200",
+                controlsVisible || !playing ? "opacity-100" : "pointer-events-none opacity-0"
+              )}
+            >
+              <div className="flex items-center gap-2 text-white">
+                <button type="button" onClick={togglePlay} aria-label={playing ? "Tạm dừng" : "Phát"} className="rounded-md p-1.5 hover:bg-white/15">
+                  {playing ? <Pause className="h-5 w-5 fill-current" aria-hidden /> : <Play className="h-5 w-5 fill-current" aria-hidden />}
+                </button>
+                <button type="button" onClick={goPrev} disabled={!data.prevEpisodeId} aria-label="Tập trước" className="rounded-md p-1.5 hover:bg-white/15 disabled:opacity-35">
+                  <ChevronLeft className="h-5 w-5" aria-hidden />
+                </button>
+                <button type="button" onClick={goNext} disabled={!data.nextEpisodeId} aria-label="Tập tiếp" className="rounded-md p-1.5 hover:bg-white/15 disabled:opacity-35">
+                  <ChevronRight className="h-5 w-5" aria-hidden />
+                </button>
+                <span className="min-w-24 text-xs tabular-nums">
+                  {formatDuration(current)} / {formatDuration(duration || data.durationSec || 0)}
+                </span>
+                <div className="ml-auto flex items-center gap-1">
+                  <button type="button" onClick={() => seekBy(-10)} aria-label="Tua lại 10 giây" className="hidden rounded-md p-1.5 hover:bg-white/15 sm:block">
+                    <RotateCcw className="h-4.5 w-4.5" aria-hidden />
+                  </button>
+                  <button type="button" onClick={() => seekBy(10)} aria-label="Tua tới 10 giây" className="hidden rounded-md p-1.5 hover:bg-white/15 sm:block">
+                    <RotateCw className="h-4.5 w-4.5" aria-hidden />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const v = videoRef.current;
+                      if (!v) return;
+                      v.muted = !v.muted;
+                      setMuted(v.muted);
+                    }}
+                    aria-label={muted ? "Bật tiếng" : "Tắt tiếng"}
+                    className="rounded-md p-1.5 hover:bg-white/15"
+                  >
+                    {muted || volume === 0 ? <VolumeX className="h-5 w-5" aria-hidden /> : <Volume2 className="h-5 w-5" aria-hidden />}
+                  </button>
+                  <input
+                    type="range" min={0} max={1} step={0.05} value={muted ? 0 : volume}
+                    onChange={(e) => {
+                      const v = videoRef.current;
+                      if (!v) return;
+                      const val = Number(e.target.value);
+                      v.volume = val;
+                      v.muted = val === 0;
+                      setVolume(val);
+                      setMuted(val === 0);
+                    }}
+                    aria-label="Âm lượng"
+                    className="hidden w-20 accent-primary sm:block"
+                  />
+                  <select
+                    value={rate}
+                    onChange={(e) => {
+                      const r = Number(e.target.value);
+                      setRate(r);
+                      if (videoRef.current) videoRef.current.playbackRate = r;
+                    }}
+                    aria-label="Tốc độ phát"
+                    className="h-8 rounded-md bg-white/10 px-1 text-xs font-semibold outline-none"
+                  >
+                    {SPEEDS.map((s) => (
+                      <option key={s} value={s} className="text-black">{s}x</option>
+                    ))}
+                  </select>
+                  <button type="button" onClick={togglePip} aria-label="Picture-in-picture" className="hidden rounded-md p-1.5 hover:bg-white/15 sm:block">
+                    <PictureInPicture2 className="h-5 w-5" aria-hidden />
+                  </button>
+                  <Captions className="hidden" aria-hidden />
+                  <button type="button" onClick={toggleFullscreen} aria-label="Toàn màn hình" className="rounded-md p-1.5 hover:bg-white/15">
+                    <Maximize className="h-5 w-5" aria-hidden />
+                  </button>
+                </div>
+              </div>
+              <div className="mt-1 flex items-center gap-2">
+                <input
+                  type="range" min={0} max={duration || 0} step={0.1} value={current}
+                  onChange={(e) => {
+                    const v = videoRef.current;
+                    if (!v) return;
+                    v.currentTime = Number(e.target.value);
+                    setCurrent(v.currentTime);
+                  }}
+                  aria-label="Tua video"
+                  className="h-1.5 w-full flex-1 cursor-pointer accent-primary"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0">
+              <h1 className="truncate text-lg font-bold tracking-tight">
+                Tập {data.episodeNumber}
+                {data.title ? <span className="text-muted-foreground"> — {data.title}</span> : null}
+              </h1>
+              <p className="text-sm text-muted-foreground">{detail.data?.title}</p>
+            </div>
+            <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={autoNext}
+                onChange={(e) => {
+                  try { localStorage.setItem("mr-cinema-autonext", e.target.checked ? "1" : "0"); } catch {}
+                  location.reload();
+                }}
+                className="h-4 w-4 accent-primary"
+              />
+              Tự động tập tiếp
+            </label>
+          </div>
+        </div>
+
+        {/* Danh sach tap */}
+        <aside className="min-h-0" aria-label="Danh sách tập">
+          <h2 className="mb-3 text-base font-bold tracking-tight">Danh sách tập</h2>
+          <div className="max-h-[480px] space-y-2 overflow-y-auto pr-1 xl:max-h-[calc(100vh-240px)]">
+            {episodes.map((e) => {
+              const isCurrent = e.id === episodeId;
+              return (
+                <a
+                  key={e.id}
+                  href={`#/cinema/watch/${seriesId}/${e.id}`}
+                  aria-current={isCurrent ? "true" : undefined}
+                  className={cn(
+                    "flex items-center gap-3 rounded-lg border p-2 transition-colors",
+                    isCurrent ? "border-primary/60 bg-accent" : "border-border bg-card hover:border-primary/40"
+                  )}
+                >
+                  <span className="relative h-12 w-20 shrink-0 overflow-hidden rounded-md bg-muted">
+                    {e.thumbnailUrl ? (
+                      <img src={e.thumbnailUrl} alt="" loading="lazy" className="h-full w-full object-cover" />
+                    ) : (
+                      <span className="flex h-full items-center justify-center text-[10px] text-muted-foreground">Tập {e.episodeNumber}</span>
+                    )}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold">
+                      {e.seasonNumber > 1 ? `S${e.seasonNumber} · ` : ""}Tập {e.episodeNumber}
+                      {e.title ? ` — ${e.title}` : ""}
+                    </span>
+                    <span className="block text-xs tabular-nums text-muted-foreground">{formatDuration(e.durationSec)}</span>
+                  </span>
+                  {isCurrent && <span className="shrink-0 text-xs font-bold text-primary">Đang xem</span>}
+                </a>
+              );
+            })}
+            {episodes.length === 0 && <p className="text-sm text-muted-foreground">Chưa có tập sẵn sàng.</p>}
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}

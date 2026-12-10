@@ -57,6 +57,7 @@ export const POST = withErrorHandling(async (req: NextRequest) => {
   const slot = await acquireUploadSlot(batchBytes, {
     providerId: providerRef,
     providerCode: providerRef,
+    mediaPurpose: "manga",
   });
   const dbStatus = await getDbModeStatus();
 

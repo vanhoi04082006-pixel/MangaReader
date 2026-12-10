@@ -18,6 +18,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { navigate, updateRouteQuery, useHashRoute } from "@/lib/client/hash-router";
+import { ProductSwitcher } from "@/components/layout/product-switcher";
 import { useAuthStore } from "@/store/auth-store";
 import { cn } from "@/lib/utils";
 
@@ -161,8 +162,11 @@ function ReaderSidebar() {
         <img src="/mascots/badge.png" alt="" aria-hidden className="h-9 w-9 rounded-xl" />
         <div className="min-w-0">
           <p className="text-[15px] font-extrabold leading-tight tracking-tight">Tsundoku</p>
-          <p className="text-[11px] text-muted-foreground">Thư viện truyện cá nhân</p>
+          <p className="text-[11px] text-muted-foreground">Thư viện truyện tranh cá nhân</p>
         </div>
+      </div>
+      <div className="px-5 pb-4">
+        <ProductSwitcher active="manga" />
       </div>
 
       <nav className="flex flex-1 flex-col gap-1 px-3 pt-2" aria-label="Điều hướng đọc truyện">
@@ -285,6 +289,7 @@ export function ReaderAppShell({ children }: { children: React.ReactNode }) {
             </a>
             <GlobalSearch />
             <div className="ml-auto flex shrink-0 items-center gap-1">
+              <ProductSwitcher active="manga" className="md:hidden" />
               <ThemeToggle />
             </div>
           </div>

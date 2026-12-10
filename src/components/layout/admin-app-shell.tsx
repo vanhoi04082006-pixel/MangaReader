@@ -5,7 +5,9 @@ import { useTheme } from "next-themes";
 import { motion } from "framer-motion";
 import {
   BookOpen,
+  Clapperboard,
   HardDrive,
+  ListVideo,
   House,
   LayoutDashboard,
   LogOut,
@@ -25,6 +27,7 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { navigate, useHashRoute } from "@/lib/client/hash-router";
+import { ProductSwitcher } from "@/components/layout/product-switcher";
 import { useAuthStore } from "@/store/auth-store";
 import { cn } from "@/lib/utils";
 
@@ -50,13 +53,21 @@ const ADMIN_NAV: Array<{ section: string; items: AdminNavItem[] }> = [
     items: [
       { href: "/admin/mangas", label: "Quản lý truyện", icon: BookOpen },
       { href: "/admin/upload", label: "Thêm & nhập truyện", icon: Upload },
-      { href: "/admin/genres", label: "Thể loại", icon: Tags },
+      { href: "/admin/genres", label: "Thể loại truyện", icon: Tags },
+    ],
+  },
+  {
+    section: "Cinema",
+    items: [
+      { href: "/admin/cinema", label: "Bộ phim", icon: Clapperboard },
+      { href: "/admin/cinema/new", label: "Thêm & nhập phim", icon: Upload },
+      { href: "/admin/cinema/queue", label: "Hàng đợi xử lý", icon: ListVideo },
     ],
   },
   {
     section: "Hệ thống",
     items: [
-      { href: "/admin/storage", label: "Lưu trữ R2", icon: HardDrive },
+      { href: "/admin/storage", label: "Lưu trữ", icon: HardDrive },
       { href: "/admin/settings", label: "Cài đặt hệ thống", icon: Settings },
     ],
   },
@@ -243,6 +254,7 @@ export function AdminAppShell({ children }: { children: React.ReactNode }) {
             </span>
 
             <div className="ml-auto flex shrink-0 items-center gap-1.5">
+              <ProductSwitcher active={route.path.startsWith("/admin/cinema") ? "cinema" : "manga"} className="hidden sm:inline-flex" />
               <a
                 href="#/"
                 className="press-feedback hidden items-center gap-2 rounded-full border bg-background px-3.5 py-1.5 text-xs font-semibold text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground sm:inline-flex"

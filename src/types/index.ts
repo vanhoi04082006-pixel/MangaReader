@@ -290,6 +290,129 @@ export interface PresignResponseDto {
   objectKey: string;
   uploadUrl: string;
   storageObjectId: string;
+  storageProviderId?: string;
+  storageProviderCode?: string;
+}
+
+// ---------------- Cinema (Video) DTOs --------------------------
+
+export interface VideoGenreDto {
+  id: string;
+  name: string;
+}
+
+export interface VideoEpisodeDto {
+  id: string;
+  seriesId: string;
+  episodeNumber: string;
+  episodeSort: number;
+  seasonNumber: number;
+  title: string | null;
+  thumbnailKey: string | null;
+  thumbnailUrl?: string | null;
+  durationSec: number | null;
+  description?: string | null;
+  processingStatus: string;
+  isPublished: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface VideoSeriesDto {
+  id: string;
+  title: string;
+  slug: string;
+  alternativeTitles: string | null;
+  description: string | null;
+  coverImageKey: string | null;
+  coverUrl?: string | null;
+  bannerImageKey: string | null;
+  releaseYear: number | null;
+  status: string;
+  isPublished: boolean;
+  genres: string[];
+  episodeCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface VideoSeriesDetailDto extends VideoSeriesDto {
+  episodes: VideoEpisodeDto[];
+}
+
+export interface ContinueWatchingDto {
+  seriesId: string;
+  episodeId: string;
+  title: string | null;
+  episodeNumber: string | null;
+  seasonNumber: number | null;
+  episodeTitle: string | null;
+  thumbnailUrl: string | null;
+  coverUrl: string | null;
+  positionSec: number;
+  durationSec: number;
+  percent: number;
+  updatedAt: string;
+}
+
+export interface WatchHistoryDto {
+  id: string;
+  seriesId: string;
+  episodeId: string;
+  title: string | null;
+  episodeNumber: string | null;
+  episodeTitle: string | null;
+  thumbnailUrl: string | null;
+  durationSec: number | null;
+  watchedAt: string;
+}
+
+export interface PlaybackDto {
+  episodeId: string;
+  seriesId: string;
+  episodeNumber: string;
+  seasonNumber: number;
+  title: string | null;
+  durationSec: number | null;
+  url: string;
+  mimeType: string | null;
+  container: string | null;
+  width: number | null;
+  height: number | null;
+  sources: Array<{
+    id: string;
+    container: string | null;
+    videoCodec: string | null;
+    width: number | null;
+    height: number | null;
+    isPlaybackPrimary: boolean;
+  }>;
+  prevEpisodeId: string | null;
+  nextEpisodeId: string | null;
+  resumePositionSec: number;
+}
+
+export interface VideoJobDto {
+  id: string;
+  batchId: string | null;
+  importItemId: string | null;
+  episodeId: string;
+  seriesId: string;
+  profile: string;
+  status: string;
+  stage: string | null;
+  progressPct: number;
+  retryCount: number;
+  error: string | null;
+  originalSize: number | null;
+  compressedSize: number | null;
+  bitrateBefore: number | null;
+  bitrateAfter: number | null;
+  encodingDurationSec: number | null;
+  validationResult: string | null;
+  createdAt: string;
+  startedAt: string | null;
+  completedAt: string | null;
 }
 
 export interface Paginated<T> {

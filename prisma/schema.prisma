@@ -29,6 +29,9 @@ model Profile {
   favorites       Favorite[]
   readingProgress ReadingProgress[]
   readingHistory  ReadingHistory[]
+  videoFavorites  VideoFavorite[]
+  watchProgress   WatchProgress[]
+  watchHistory    WatchHistory[]
 }
 
 // ---- Truyện ---------------------------------------------------
@@ -179,12 +182,16 @@ model StorageObject {
   storageProviderId String?
   checksum    String?
   etag        String?
+  videoSeriesId String?
+  videoEpisodeId String?
   createdAt   DateTime  @default(now())
   confirmedAt DateTime?
 
   manga    Manga?           @relation(fields: [mangaId], references: [id], onDelete: SetNull)
   chapter  Chapter?         @relation(fields: [chapterId], references: [id], onDelete: SetNull)
   provider StorageProvider? @relation(fields: [storageProviderId], references: [id], onDelete: SetNull)
+  videoSeries VideoSeries?  @relation(fields: [videoSeriesId], references: [id], onDelete: SetNull)
+  videoEpisode VideoEpisode? @relation(fields: [videoEpisodeId], references: [id], onDelete: SetNull)
 
   @@index([status, createdAt])
   @@index([mangaId])
@@ -215,6 +222,7 @@ model StorageProvider {
   priority                 Int       @default(100)
   enabled                  Boolean   @default(true)
   readOnly                 Boolean   @default(false)
+  mediaPurpose             String    @default("mixed")
   healthStatus             String    @default("unknown")
   lastHealthCheckAt        DateTime?
   lastSyncAt               DateTime?
@@ -223,6 +231,7 @@ model StorageProvider {
 
   objects   StorageObject[]
   sourceOps StorageOperation[] @relation("OperationSource")
+  videoSources VideoSource[]
   destOps   StorageOperation[] @relation("OperationDest")
 
   @@index([priority])
@@ -263,4 +272,238 @@ model RateLimitHit {
 
   @@id([key, windowStart])
   @@index([windowStart])
+}
+
+// ---- Video Platform (Cinema) — dong bo voi migration 0005 ----
+model VideoGenre {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  createdAt DateTime @default(now())
+  series    VideoSeriesGenre[]
+}
+
+model VideoSeries {
+  id                String   @id @default(uuid())
+  title             String
+  slug              String   @unique
+  alternativeTitles String?
+  description       String?
+  coverImageKey     String?
+  bannerImageKey    String?
+  releaseYear       Int?
+  status            String   @default("ONGOING")
+  isPublished       Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  genres       VideoSeriesGenre[]
+  episodes     VideoEpisode[]
+  favorites    VideoFavorite[]
+  watchProgress WatchProgress[]
+  watchHistory  WatchHistory[]
+  importBatches VideoImportBatch[]
+  jobs         VideoProcessingJob[]
+  storageObjects StorageObject[]
+
+  @@index([title])
+  @@index([isPublished, updatedAt])
+}
+
+model VideoSeriesGenre {
+  seriesId String
+  genreId  String
+  series   VideoSeries @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+  genre    VideoGenre  @relation(fields: [genreId], references: [id], onDelete: Cascade)
+
+  @@id([seriesId, genreId])
+  @@index([genreId])
+}
+
+model VideoEpisode {
+  id               String   @id @default(uuid())
+  seriesId         String
+  episodeNumber    String
+  episodeSort      Float    @default(0)
+  seasonNumber     Int      @default(1)
+  title            String?
+  thumbnailKey     String?
+  durationSec      Float?
+  description      String?
+  processingStatus String   @default("QUEUED")
+  isPublished      Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  series         VideoSeries       @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+  sources        VideoSource[]
+  subtitles      VideoSubtitle[]
+  progress       WatchProgress[]
+  history        WatchHistory[]
+  jobs           VideoProcessingJob[]
+  storageObjects StorageObject[]
+  importItems    VideoImportItem[]
+
+  @@unique([seriesId, seasonNumber, episodeNumber])
+  @@index([seriesId, seasonNumber, episodeSort])
+}
+
+model VideoSource {
+  id                String   @id @default(uuid())
+  episodeId         String
+  storageProviderId String?
+  objectKey         String   @unique
+  mimeType          String?
+  container         String?
+  videoCodec        String?
+  audioCodec        String?
+  resolutionW       Int?
+  resolutionH       Int?
+  fps               Float?
+  bitrate           Int      @default(0)
+  fileSize          Int      @default(0)
+  originalFileSize  Int?
+  compressionRatio  Float?
+  checksum          String?
+  etag              String?
+  isOriginal        Boolean  @default(false)
+  isPlaybackPrimary Boolean  @default(false)
+  processingStatus  String   @default("READY")
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  episode VideoEpisode     @relation(fields: [episodeId], references: [id], onDelete: Cascade)
+  provider StorageProvider? @relation(fields: [storageProviderId], references: [id], onDelete: SetNull)
+  jobs    VideoProcessingJob[]
+
+  @@index([episodeId])
+}
+
+model VideoSubtitle {
+  id         String   @id @default(uuid())
+  episodeId  String
+  language   String
+  label      String?
+  objectKey  String?
+  isDefault  Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  episode VideoEpisode @relation(fields: [episodeId], references: [id], onDelete: Cascade)
+}
+
+model VideoFavorite {
+  userId    String
+  seriesId  String
+  createdAt DateTime    @default(now())
+  user      Profile     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  series    VideoSeries @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+
+  @@id([userId, seriesId])
+}
+
+model WatchProgress {
+  userId      String
+  seriesId    String
+  episodeId   String
+  positionSec Float    @default(0)
+  durationSec Float    @default(0)
+  percent     Float    @default(0)
+  updatedAt   DateTime @updatedAt
+
+  user    Profile      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  series  VideoSeries  @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+  episode VideoEpisode @relation(fields: [episodeId], references: [id], onDelete: Cascade)
+
+  @@id([userId, episodeId])
+  @@index([userId, updatedAt])
+}
+
+model WatchHistory {
+  id        String   @id @default(uuid())
+  userId    String
+  seriesId  String
+  episodeId String
+  watchedAt DateTime @default(now())
+
+  user    Profile      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  series  VideoSeries  @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+  episode VideoEpisode @relation(fields: [episodeId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, episodeId])
+  @@index([userId, watchedAt])
+}
+
+model VideoImportBatch {
+  id             String   @id @default(uuid())
+  seriesId       String
+  status         String   @default("PENDING")
+  totalItems     Int      @default(0)
+  completedItems Int      @default(0)
+  failedItems    Int      @default(0)
+  profile        String?
+  createdBy      String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  series VideoSeries       @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+  items  VideoImportItem[]
+  jobs   VideoProcessingJob[]
+}
+
+model VideoImportItem {
+  id                String   @id @default(uuid())
+  batchId           String
+  episodeId         String?
+  videoFilename     String?
+  thumbnailFilename String?
+  stagingObjectKey  String?
+  thumbnailObjectKey String?
+  episodeNumber     String?
+  seasonNumber      Int      @default(1)
+  status            String   @default("PENDING")
+  error             String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  batch   VideoImportBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  episode VideoEpisode?    @relation(fields: [episodeId], references: [id], onDelete: SetNull)
+  jobs    VideoProcessingJob[]
+
+  @@index([batchId])
+}
+
+model VideoProcessingJob {
+  id                  String    @id @default(uuid())
+  batchId             String?
+  importItemId        String?
+  episodeId           String
+  seriesId            String
+  sourceObjectKey     String
+  stagingProviderId   String?
+  profile             String    @default("balanced")
+  status              String    @default("QUEUED")
+  stage               String?
+  progressPct         Int       @default(0)
+  retryCount          Int       @default(0)
+  leaseWorkerId       String?
+  leaseExpiresAt      DateTime?
+  error               String?
+  resultSourceId      String?
+  originalSize        Int?
+  compressedSize      Int?
+  bitrateBefore       Int?
+  bitrateAfter        Int?
+  encodingDurationSec Int?
+  validationResult    String?
+  startedAt           DateTime?
+  completedAt         DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  batch        VideoImportBatch? @relation(fields: [batchId], references: [id], onDelete: SetNull)
+  importItem   VideoImportItem?  @relation(fields: [importItemId], references: [id], onDelete: Cascade)
+  episode      VideoEpisode      @relation(fields: [episodeId], references: [id], onDelete: Cascade)
+  series       VideoSeries       @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+  resultSource VideoSource?      @relation(fields: [resultSourceId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
 }

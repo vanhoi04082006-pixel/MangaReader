@@ -19,6 +19,8 @@ export interface ProviderCapacity {
   enabled: boolean;
   readOnly: boolean;
   healthStatus: ProviderHealth;
+  /** Muc dich noi dung (manga|video|mixed|read_only) — mac dinh mixed neu khong khai bao. */
+  mediaPurpose?: string;
   /** Bytes da xac nhan (CONFIRMED) — nguon: DB counters hoac tong hop storage_objects. */
   usedBytes: number;
   /** Bytes da giu cho upload dang thuc hien (PENDING). */
@@ -58,7 +60,14 @@ export function thresholdPercent(p: ProviderCapacity): number {
 }
 
 export function isWritable(p: ProviderCapacity): boolean {
-  return p.enabled && !p.readOnly;
+  return p.enabled && !p.readOnly && p.mediaPurpose !== "read_only";
+}
+
+/** Kho co duoc phep nhan loai noi dung nay khong (mac dinh mixed = ca hai). */
+export function purposeAllows(p: ProviderCapacity, media?: "manga" | "video"): boolean {
+  if (p.mediaPurpose === "read_only") return false;
+  if (!media || !p.mediaPurpose || p.mediaPurpose === "mixed") return true;
+  return p.mediaPurpose === media;
 }
 
 /**
@@ -87,6 +96,8 @@ export interface SelectOptions {
   providerCode?: string;
   /** Bo dem round-robin (so luot chon truoc do) — chi dung cho strategy round-robin. */
   roundRobinCounter?: number;
+  /** Loc theo muc dich noi dung: kho chi nhan manga se bi loai khoi upload video va nguoc lai. */
+  mediaPurpose?: "manga" | "video";
 }
 
 function writableCandidates(providers: ProviderCapacity[]): ProviderCapacity[] {
@@ -118,12 +129,13 @@ export function selectProvider(
     );
     if (!target) return null;
     if (!isWritable(target)) return null;
+    if (!purposeAllows(target, opts.mediaPurpose)) return null;
     if (target.healthStatus === "error") return null;
     return canFit(target, sizeBytes) ? target : null;
   }
 
   const candidates = writableCandidates(providers)
-    .filter((p) => canFit(p, sizeBytes))
+    .filter((p) => purposeAllows(p, opts.mediaPurpose) && canFit(p, sizeBytes))
     .sort(byPriority);
   if (candidates.length === 0) return null;
 

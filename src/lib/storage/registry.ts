@@ -49,6 +49,7 @@ export interface ResolvedProvider {
   priority: number;
   enabled: boolean;
   readOnly: boolean;
+  mediaPurpose: string;
   freeQuotaBytes: number;
   quotaBytes: number;
   thresholdBytes: number;
@@ -110,6 +111,21 @@ export async function getDbModeStatus(force = false): Promise<DbModeStatus> {
   return value;
 }
 
+/** Probe cot video tren storage_objects (migration 0005) — cache 60s. */
+let videoColsCache: { at: number; value: boolean } | null = null;
+export async function getVideoColumnsStatus(force = false): Promise<boolean> {
+  if (!force && videoColsCache && Date.now() - videoColsCache.at < 60_000) return videoColsCache.value;
+  let ok = false;
+  try {
+    const c = await supabase.from("storage_objects").select("video_series_id").limit(1);
+    ok = !c.error;
+  } catch {
+    ok = false;
+  }
+  videoColsCache = { at: Date.now(), value: ok };
+  return ok;
+}
+
 // ---------------- Env provider defs -----------------------------
 
 interface EnvProviderDef {
@@ -123,6 +139,7 @@ interface EnvProviderDef {
   freeQuotaBytes: number;
   quotaBytes: number;
   thresholdBytes: number;
+  mediaPurpose?: string;
   accessKeyId?: string;
   secretAccessKey?: string;
 }
@@ -139,6 +156,7 @@ export function envProviderDefs(): EnvProviderDef[] {
       endpoint: env.r2.endpoint,
       region: "auto",
       priority: 1,
+      mediaPurpose: "manga",
       freeQuotaBytes: gbDecimalToBytes(env.r2.freeQuotaGb),
       quotaBytes: gbDecimalToBytes(env.r2.freeQuotaGb),
       thresholdBytes: gbDecimalToBytes(env.r2.maxStorageGb),
@@ -155,6 +173,7 @@ export function envProviderDefs(): EnvProviderDef[] {
       endpoint: env.b2.endpoint ?? "https://s3.us-east-005.backblazeb2.com",
       region: env.b2.region ?? "us-east-005",
       priority: 2,
+      mediaPurpose: "mixed",
       freeQuotaBytes: gbDecimalToBytes(env.b2.freeQuotaGb),
       quotaBytes: gbDecimalToBytes(env.b2.freeQuotaGb),
       thresholdBytes: gbDecimalToBytes(env.b2.maxStorageGb),
@@ -177,6 +196,7 @@ function envDefToResolved(def: EnvProviderDef): ResolvedProvider {
     priority: def.priority,
     enabled: true,
     readOnly: false,
+    mediaPurpose: def.mediaPurpose ?? "mixed",
     freeQuotaBytes: def.freeQuotaBytes,
     quotaBytes: def.quotaBytes,
     thresholdBytes: def.thresholdBytes,
@@ -221,6 +241,7 @@ interface ProviderRow {
   priority: number;
   enabled: boolean;
   read_only: boolean;
+  media_purpose?: string | null;
   health_status: string;
   last_health_check_at: string | null;
   last_sync_at: string | null;
@@ -241,6 +262,7 @@ function rowToResolved(r: ProviderRow): ResolvedProvider {
     priority: r.priority,
     enabled: r.enabled,
     readOnly: r.read_only,
+    mediaPurpose: r.media_purpose ?? "mixed",
     freeQuotaBytes: num(r.free_quota_bytes),
     quotaBytes: num(r.quota_bytes),
     thresholdBytes: num(r.threshold_bytes),
@@ -306,6 +328,7 @@ export async function ensureEnvProvidersSeeded(): Promise<void> {
       priority: d.priority,
       enabled: true,
       read_only: false,
+      media_purpose: d.mediaPurpose ?? "mixed",
     }))
   );
   if (insErr) {
