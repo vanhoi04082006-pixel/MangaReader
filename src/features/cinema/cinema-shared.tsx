@@ -52,6 +52,14 @@ export function PosterCard({ series }: { series: VideoSeriesDto }) {
   );
 }
 
+/** Nhan tap khong lap tu: tieu de mac dinh "Tap N" thi chi hien "Tap N", khong "Tap N — Tap N". */
+export function episodeLabel(episodeNumber: string, title?: string | null): string {
+  const base = `Tập ${episodeNumber}`;
+  const t = title?.trim();
+  if (!t || t.toLowerCase() === base.toLowerCase()) return base;
+  return `${base} — ${t}`;
+}
+
 export function formatDuration(sec: number | null | undefined): string {
   if (!sec || !Number.isFinite(sec)) return "";
   const s = Math.round(sec);
@@ -68,7 +76,7 @@ export function EpisodeCard({
   episode: VideoEpisodeDto;
   watchedPercent?: number;
 }) {
-  const label = episode.title?.trim() ? `Tập ${episode.episodeNumber} — ${episode.title}` : `Tập ${episode.episodeNumber}`;
+  const label = episodeLabel(episode.episodeNumber, episode.title);
   return (
     <a
       href={`#/cinema/watch/${episode.seriesId}/${episode.id}`}
@@ -78,9 +86,9 @@ export function EpisodeCard({
       )}
       aria-label={label}
     >
-      <div className="relative aspect-video overflow-hidden rounded-md border border-border bg-muted transition-colors group-hover:border-primary/50">
+      <div className="relative aspect-video overflow-hidden rounded-md border border-border bg-black transition-colors group-hover:border-primary/50">
         {episode.thumbnailUrl ? (
-          <img src={episode.thumbnailUrl} alt="" loading="lazy" className="h-full w-full object-cover" />
+          <img src={episode.thumbnailUrl} alt="" loading="lazy" className="h-full w-full object-contain" />
         ) : (
           <div className="flex h-full items-center justify-center text-xs text-muted-foreground">Chưa có thumbnail</div>
         )}
