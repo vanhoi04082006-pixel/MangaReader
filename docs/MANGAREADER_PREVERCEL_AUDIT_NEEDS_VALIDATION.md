@@ -1,5 +1,20 @@
 # NEEDS VALIDATION — Prioritized leads (no severity; not confirmed vulnerabilities)
 
+> ## ✅ TRẠNG THÁI: 5/5 lead đã được GIẢI QUYẾT trong code (rà soát lượt 5 — 2026-11-30)
+>
+> | # | Lead | Trạng thái | Bằng chứng trong code |
+> |---|---|---|---|
+> | 1 | refresh không kiểm origin | **FIXED** | `src/app/api/auth/refresh/route.ts` gọi `assertSameOrigin(req)` ngay dòng đầu handler (kèm comment "lead 4.1") |
+> | 2 | assertSameOrigin bỏ qua scheme | **FIXED** | `src/lib/api.ts` dựng `canonicalOrigin = ${proto}://${host}` (x-forwarded-proto, fail-closed về proto URL) và so sánh FULL origin (scheme+host), rồi anchor `appUrl` |
+> | 3 | abort/finalize race (PENDING filter + R2 delete không đồng bộ) | **FIXED** (2 phía đúng thiết kế) | abort: `updateMany PENDING→DELETE_PENDING` TRƯỚC khi gọi R2, chỉ xóa key đã claim; finalize: reject row `DELETE_PENDING` (409), confirm `.neq(DELETE_PENDING)` + re-read verify toàn bộ CONFIRMED |
+> | 4 | profiles RLS self-insert không pin email | **FIXED** | migration `0001_init.sql`: policy `with check (auth.uid() = id AND email = (auth.jwt() ->> 'email'))` — user lạ không thể chiếm email admin (insert bị reject, hết vector lockout P2002) |
+> | 5 | Caddyfile XTransformPort loopback proxy | **FIXED** | Caddyfile chỉ reverse_proxy `localhost:3000`, KHÔNG còn rule `XTransformPort` (comment ghi rõ "KHONG cho phep XTransformPort — loopback SSRF") |
+>
+> Phần "Resolution plans" bên dưới giữ nguyên làm tài liệu cách tái hiện/xác minh (nếu
+> chủ sở hữu muốn chạy tay trên staging). Các validation DEPLOYMENT (quan sát hostname
+> production, ma trận browser, GoTrue reuse interval) vẫn là việc của chủ sở hữu khi
+> deploy thật — nhưng bản thân lỗ hổng đã bị đóng bằng defense-in-code.
+
 ## 1. auth/refresh.no-origin-check.samesite-sibling-subdomain
 
 **Claimed root cause**: src/app/api/auth/refresh/route.ts performs no origin validation (the only cookie-authenticated mutation of the auth trio without assertSameOrigin) while authenticating solely by the SameSite=Lax, path=/api/auth, host-only tsundoku_rt cookie; SameSite=Lax withholds the cookie only on cross-SITE requests, so a sibling-subdomain page (same registrable domain, cross-origin) can invoke the state-changing rotation in the admin's browser.

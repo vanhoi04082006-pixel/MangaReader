@@ -402,3 +402,64 @@ Nhận xét: mọi handler “chấp nhận 90s” đều có tính chất **ph�
 Sau lượt 4, mã nguồn đạt: **mọi thao tác phá hủy dữ liệu thật (xóa object R2 / xóa nội dung không phục hồi) đều được xác minh session uy quyền ngay tại thời điểm thực thi** — không còn ngoại lệ theo HTTP method; **verify-rls không còn khả năng PASS giả trên bảng rống** và **không FAIL giả khi RLS lành mạnh**; vòng đời tài khoản test được ghi rõ. Hai vấn đề của phản hồi độc lập đã đóng — audit branch đủ điều kiện merge theo tiêu chí chủ sở hữu đặt ra (sau khi chủ sở hữu xác nhận lại trên GitHub).
 
 *Không có dữ liệu thật nào bị reset; không object R2 nào của dữ liệu thật bị xóa; tài khoản admin thật không bị thay đổi; `main` vẫn ở `18bd3ee`.*
+
+---
+
+## 11. Kết quả lượt 5 (2026-11-30) — hoàn tất P3 deferred + đối chiếu NEEDS_VALIDATION
+
+> Bối cảnh: sau khi PR UI/UX 2.0 (#23) được merge vào `main` (`69f5220`), một lượt rà soát
+> độc lập tiếp theo được yêu cầu "tiếp tục implementation cho đến khi đáp ứng đầy đủ
+> Production Acceptance Gates". Lượt này chạy trên `main` sau merge, môi trường sandbox
+> được dựng lại từ đầu (mini-services + seed 12 truyện).
+
+### 11.1 Đối chiếu NEEDS_VALIDATION (5/5 lead đã bị đóng TRƯỚC lượt này — tài liệu stale)
+
+Kiểm tra code trực tiếp xác nhận cả 5 lead trong
+`docs/MANGAREADER_PREVERCEL_AUDIT_NEEDS_VALIDATION.md` **đã được sửa từ các lượt trước**
+(tài liệu chưa được cập nhật trạng thái — đã bổ sung banner resolution ở lượt này):
+
+| Lead | Bằng chứng trong code |
+|---|---|
+| 1. refresh không origin check | `refresh/route.ts` gọi `assertSameOrigin` dòng đầu |
+| 2. origin scheme bị bỏ qua | `api.ts` so sánh FULL origin (proto+host), fail-closed |
+| 3. abort/finalize race | abort claim `PENDING→DELETE_PENDING` trước R2; finalize reject `DELETE_PENDING` + confirm có điều kiện + re-read verify |
+| 4. profiles RLS không pin email | `0001_init.sql`: `with check (auth.uid() = id AND email = auth.jwt()->>'email')` |
+| 5. Caddyfile SSRF proxy | không còn rule `XTransformPort`, chỉ proxy `:3000` |
+
+### 11.2 P3 deferred còn lại — ĐÃ SỬA TOÀN BỘ trong lượt 5
+
+| Mục (từ UI_UX_FINAL_AUDIT §6/§7.5) | Fix | Commit |
+|---|---|---|
+| Chapter search chỉ lọc trong trang hiện tại (50 mục) | Server-side: `listChapters(q)` lọc TOÀN BỘ chương trước phân trang (fetchAllRows chống giới hạn 1000 dòng PostgREST) + hook `useChapters(q)` + debounce 300ms + reset trang | `b297c29` |
+| Read-marks cap 100 mục (badge "Đã đọc" mất dấu chương cũ) | Endpoint riêng `GET /api/mangas/:id/read-chapter-ids` (truy vấn theo user+manga, không cap; query key dưới prefix `history` để invalidate tự refresh) | `b297c29` |
+| `MangaGridSkeleton` import chéo feature | Tách ra `src/components/manga/manga-grid-skeleton.tsx` | `b297c29` |
+| 409 genre dialog text "xóa an toàn" sai sự thật | Dialog mô tả trung thực cả 2 kết quả (chưa dùng → xóa được; đang dùng → bị chặn) | `b297c29` |
+| Rate-limiter fixed-window race (select→update) | Migration `0004_rate_limit_atomic.sql`: hàm SQL `rate_limit_hit()` atomic (ON CONFLICT DO UPDATE count+1 RETURNING, SECURITY DEFINER, chỉ `service_role` EXECUTE) + `hitRateLimit` RPC-first, fallback client-side khi hàm chưa áp | `4418cc9` |
+| Layer-2 session check no-op ở PG (doc drift) | `verifyActiveSession` HIỂN THỰC query `auth.sessions` qua Prisma `$queryRaw` tham số hóa khi DATABASE_URL=PG (timeout 3s; lỗi/thiếu claim `session_id` → `unavailable` → TỪ CHỐI fail-closed) — khớp lại hợp đồng tài liệu của `requireAdminDestructive` | `262b0da` |
+| `__Host-` cookie prefix (đề xuất hardening) | Access = `__Host-tsundoku_at` (ép Secure+path=/+không Domain); refresh = `__Secure-tsundoku_rt` (giữ path=/api/auth hẹp); dev/test giữ tên cũ | `262b0da` |
+
+Runbook cập nhật: §2.2 nay liệt kê **cả 3 migration** (0001/0002/0003) — trước đây chỉ
+nhắc 0001 (owner có thể bỏ sót 0002).
+
+### 11.3 Bằng chứng kiểm thử (lượt 5, môi trường sandbox dựng lại)
+
+| Lệnh | Kết quả |
+|---|---|
+| `bun run typecheck` | ✅ 0 lỗi |
+| `bun run lint` | ✅ 0 lỗi |
+| `bun test tests/unit.test.ts` | ✅ 100 pass / 0 fail |
+| `bun test tests/` (full) | 147 pass / 8 fail — 8 fail giữ nguyên = baseline env blocker (GoTrue thật; đã chứng minh trên main ở lượt trước) |
+| Dev server + mini-services | ✅ login 200, /api/mangas 12 truyện, endpoint mới `/chapters?q=` + `/read-chapter-ids` hoạt động thật qua curl |
+
+### 11.4 Trạng thái cuối (lượt 5)
+
+**Vẫn NOT YET PRODUCTION READY — EXTERNAL BLOCKERS REMAIN** (giữ nguyên §7: migration PG
+chưa áp trên production, verify-rls Phase C, cấu hình CORS bucket, deploy Vercel — đều là
+việc của chủ sở hữu cần credential production). **Tuy nhiên mọi hạng mục CÒN LẠI trong tầm
+mã nguồn đều đã đóng**: 0 P3 deferred còn mở, 5/5 lead NEEDS_VALIDATION có bằng chứng fix,
+2 mục hardening mới (fail-closed thật + cookie prefix) được hiện thực đúng hợp đồng tài liệu.
+
+Lưu ý vận hành mới (không phải lỗi — là thiết kế): với layer-2 session giờ fail-closed thật,
+**production bắt buộc DATABASE_URL PostgreSQL trỏ đúng session pooler** — nếu sai, các thao
+tác phá hủy (xóa truyện/finalize/cleanup) sẽ bị từ chối kèm log `[session-verify]` (chỉ dẫn
+sửa ngay trong thông báo). Runbook §5 đã có bước xác minh này sau deploy.
