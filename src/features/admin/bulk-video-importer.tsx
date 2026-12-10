@@ -45,6 +45,8 @@ interface RowState {
   title: string;
   included: boolean;
   uploadState: "idle" | "uploading" | "done" | "error";
+  /** 0..100 — tong tien do byte (video + thumbnail) cua item nay */
+  uploadPct: number;
   error?: string;
   pair: PairedEpisode;
 }
@@ -106,6 +108,7 @@ export function BulkVideoImporter({
         title: p.episodeNumber ? `Tập ${p.episodeNumber}` : "",
         included: p.status !== "MISSING_VIDEO",
         uploadState: "idle",
+        uploadPct: 0,
         pair: p,
       }))
     );
@@ -117,6 +120,19 @@ export function BulkVideoImporter({
     [rows]
   );
   const includedCount = rows.filter((r) => r.included).length;
+
+  /** % tong the theo byte (chi cac hang da chon nhap) — phuc vu thanh tien trinh tong */
+  const overallPct = useMemo(() => {
+    let total = 0;
+    let done = 0;
+    for (const r of rows) {
+      if (!r.included) continue;
+      const bytes = (r.pair.video?.size ?? 0) + (r.pair.thumbnail?.size ?? 0);
+      total += bytes;
+      done += (bytes * (r.uploadState === "done" ? 100 : r.uploadPct)) / 100;
+    }
+    return total > 0 ? Math.round((done / total) * 100) : 0;
+  }, [rows]);
 
   const updateRow = (key: string, patch: Partial<RowState>) =>
     setRows((prev) => prev.map((r) => (r.key === key ? { ...r, ...patch } : r)));
@@ -162,26 +178,44 @@ export function BulkVideoImporter({
           updateRow(row.key, { uploadState: "uploading", error: undefined });
           try {
             const videoFile = filesByName.get(row.pair.video!.name)!;
+            const thumbFile = row.pair.thumbnail ? filesByName.get(row.pair.thumbnail.name) : undefined;
+            const totalItemBytes = videoFile.size + (thumbFile?.size ?? 0);
+            let videoLoaded = 0;
+            let thumbLoaded = 0;
+            let lastPct = -1;
+            const reportPct = () => {
+              const pct = Math.min(100, Math.round(((videoLoaded + thumbLoaded) / Math.max(1, totalItemBytes)) * 100));
+              if (pct !== lastPct) {
+                lastPct = pct;
+                updateRow(row.key, { uploadPct: pct });
+              }
+            };
             const vMime = MIME_BY_EXT[extOf(videoFile.name)] ?? "video/mp4";
             const vPre = await api.post<{ objectKey: string; uploadUrl: string }>("/api/uploads/presign", {
               kind: "VIDEO_STAGING", mangaId: seriesId, videoSeriesId: seriesId, videoEpisodeId: serverItem.episode_id,
               fileName: videoFile.name, mimeType: vMime, fileSize: videoFile.size,
             });
-            await putToR2(vPre.uploadUrl, videoFile, vMime);
+            await putToR2(vPre.uploadUrl, videoFile, vMime, (loaded) => {
+              videoLoaded = loaded;
+              reportPct();
+            });
 
             let thumbKey: string | null = null;
             let thumbSize: number | null = null;
-            if (row.pair.thumbnail) {
-              const tFile = filesByName.get(row.pair.thumbnail.name)!;
-              const tMime = MIME_BY_EXT[extOf(tFile.name)] ?? "image/jpeg";
+            if (thumbFile) {
+              const tMime = MIME_BY_EXT[extOf(thumbFile.name)] ?? "image/jpeg";
               const tPre = await api.post<{ objectKey: string; uploadUrl: string }>("/api/uploads/presign", {
                 kind: "EPISODE_THUMBNAIL", mangaId: seriesId, videoSeriesId: seriesId, videoEpisodeId: serverItem.episode_id,
-                fileName: tFile.name, mimeType: tMime, fileSize: tFile.size,
+                fileName: thumbFile.name, mimeType: tMime, fileSize: thumbFile.size,
               });
-              await putToR2(tPre.uploadUrl, tFile, tMime);
+              await putToR2(tPre.uploadUrl, thumbFile, tMime, (loaded) => {
+                thumbLoaded = loaded;
+                reportPct();
+              });
               thumbKey = tPre.objectKey;
-              thumbSize = tFile.size;
+              thumbSize = thumbFile.size;
             }
+            updateRow(row.key, { uploadPct: 100 });
             await api.post(`/api/video/import/items/${serverItem.id}/uploaded`, {
               stagingObjectKey: vPre.objectKey,
               stagingFileSize: videoFile.size,
@@ -291,6 +325,7 @@ export function BulkVideoImporter({
             </label>
             <span className="text-sm text-muted-foreground">
               {rows.length} tập nhận diện · {includedCount} sẽ nhập · tổng video gốc {(totalOriginalBytes / 1e9).toFixed(2)} GB
+              {running ? ` · đã tải ${overallPct}%` : ""}
             </span>
           </div>
 
@@ -360,7 +395,19 @@ export function BulkVideoImporter({
                         {row.pair.video && (
                           <span className="text-[11px] text-muted-foreground">{(row.pair.video.size / 1024 / 1024).toFixed(1)} MB</span>
                         )}
-                        {row.uploadState === "uploading" && <Loader2 className="mt-0.5 h-3.5 w-3.5 animate-spin" aria-label="Đang tải lên" />}
+                        {row.uploadState === "uploading" && (
+                          <span className="mt-1.5 block w-44 max-w-full">
+                            <span className="block h-1.5 overflow-hidden rounded-full bg-muted">
+                              <span className="block h-full rounded-full bg-primary transition-[width] duration-200" style={{ width: `${row.uploadPct}%` }} />
+                            </span>
+                            <span className="mt-0.5 block text-[11px] tabular-nums text-muted-foreground">
+                              Đang tải… {row.uploadPct}%
+                            </span>
+                          </span>
+                        )}
+                        {row.uploadState === "done" && (
+                          <span className="mt-0.5 block text-[11px] font-medium text-emerald-600 dark:text-emerald-400">Đã tải lên ✓</span>
+                        )}
                         {row.uploadState === "done" && <Check className="mt-0.5 h-3.5 w-3.5 text-emerald-500" aria-label="Đã tải lên" />}
                         {row.uploadState === "error" && <span className="mt-0.5 block max-w-44 truncate text-[11px] text-destructive" title={row.error}>{row.error}</span>}
                       </td>
@@ -381,7 +428,7 @@ export function BulkVideoImporter({
           <div className="flex flex-wrap items-center gap-2">
             <Button onClick={() => void runImport()} disabled={running || !seriesId || includedCount === 0} className="gap-2">
               {running ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <FolderOpen className="h-4 w-4" aria-hidden />}
-              {running ? `Đang tải lên… (${doneCount}/${includedCount})` : `Bắt đầu nhập ${includedCount} tập`}
+              {running ? `Đang tải lên… (${doneCount}/${includedCount}) · ${overallPct}%` : `Bắt đầu nhập ${includedCount} tập`}
             </Button>
             <Button variant="outline" size="sm" onClick={() => { setRows([]); setFilesByName(new Map()); }} disabled={running} className="gap-1.5">
               <X className="h-3.5 w-3.5" aria-hidden /> Xóa danh sách
