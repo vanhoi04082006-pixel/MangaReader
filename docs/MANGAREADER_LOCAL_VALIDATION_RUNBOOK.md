@@ -91,7 +91,7 @@ Supabase Dashboard → **SQL Editor** → chạy **LẦN LƯỢT theo thứ tự
 |---|---|
 | `0001_init.sql` | 12 bảng + RLS admin-only + `app_config.admin_user_id` seed |
 | `0002_manga_source_url.sql` | cột `mangas.source_url` (metadata nguồn truyện) |
-| `0003_rate_limit_atomic.sql` | hàm SQL `rate_limit_hit()` atomic (race fixed-window); chỉ `service_role` được EXECUTE |
+| `0004_rate_limit_atomic.sql` | hàm SQL `rate_limit_hit()` atomic (race fixed-window); chỉ `service_role` được EXECUTE |
 
 > 0003 không bắt buộc áp song song với code (app tự fallback logic client-side khi
 > hàm chưa có), nhưng **nên áp** để có đếm rate-limit chính xác tuyệt đối.

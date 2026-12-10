@@ -1,5 +1,6 @@
 -- =============================================================
--- 0003 — Rate limiter ATOMIC (server-side upsert + increment)
+-- 0004 — Rate limiter ATOMIC (server-side upsert + increment)
+-- (Danh so 0004 vi 0003_multi_storage.sql da duoc ap tren production truoc.)
 --
 -- VẤN ĐỀ cũ (src/lib/rate-limit.ts select→update client-side):
 -- hai request đồng thời trong cùng cửa sổ đều SELECT count=N (không

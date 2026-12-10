@@ -434,7 +434,7 @@ Kiểm tra code trực tiếp xác nhận cả 5 lead trong
 | Read-marks cap 100 mục (badge "Đã đọc" mất dấu chương cũ) | Endpoint riêng `GET /api/mangas/:id/read-chapter-ids` (truy vấn theo user+manga, không cap; query key dưới prefix `history` để invalidate tự refresh) | `b297c29` |
 | `MangaGridSkeleton` import chéo feature | Tách ra `src/components/manga/manga-grid-skeleton.tsx` | `b297c29` |
 | 409 genre dialog text "xóa an toàn" sai sự thật | Dialog mô tả trung thực cả 2 kết quả (chưa dùng → xóa được; đang dùng → bị chặn) | `b297c29` |
-| Rate-limiter fixed-window race (select→update) | Migration `0003_rate_limit_atomic.sql`: hàm SQL `rate_limit_hit()` atomic (ON CONFLICT DO UPDATE count+1 RETURNING, SECURITY DEFINER, chỉ `service_role` EXECUTE) + `hitRateLimit` RPC-first, fallback client-side khi hàm chưa áp | `4418cc9` |
+| Rate-limiter fixed-window race (select→update) | Migration `0004_rate_limit_atomic.sql`: hàm SQL `rate_limit_hit()` atomic (ON CONFLICT DO UPDATE count+1 RETURNING, SECURITY DEFINER, chỉ `service_role` EXECUTE) + `hitRateLimit` RPC-first, fallback client-side khi hàm chưa áp | `4418cc9` |
 | Layer-2 session check no-op ở PG (doc drift) | `verifyActiveSession` HIỂN THỰC query `auth.sessions` qua Prisma `$queryRaw` tham số hóa khi DATABASE_URL=PG (timeout 3s; lỗi/thiếu claim `session_id` → `unavailable` → TỪ CHỐI fail-closed) — khớp lại hợp đồng tài liệu của `requireAdminDestructive` | `262b0da` |
 | `__Host-` cookie prefix (đề xuất hardening) | Access = `__Host-tsundoku_at` (ép Secure+path=/+không Domain); refresh = `__Secure-tsundoku_rt` (giữ path=/api/auth hẹp); dev/test giữ tên cũ | `262b0da` |
 
