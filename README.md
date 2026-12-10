@@ -54,7 +54,7 @@ Website đọc truyện tranh cá nhân (single-admin) với lưu trữ ảnh tr
 - Proxy đếm **byte thực tế** khi streaming, yêu cầu key đang `PENDING`, đúng namespace + MIME, kích thước thực phải khớp khai báo.
 - **Finalize có xác minh**: trước khi ghi nhận trang, server HeadObject từng object trên R2 — kiểm tra tồn tại, đúng kích thước, đúng MIME, đúng manga/chapter (upsert/confirm theo batch 200 row).
 - Concurrency 3, retry (không presign lại — tái dùng key), pause/resume, hủy + dọn file, tiến độ từng file + tổng (**%, tốc độ, ETA** — cả tab nhập hàng loạt), capture kích thước ảnh.
-- **Quota 100GB kiểm tra server-side** khi presign (tính cả upload PENDING đang sống).
+- **Quota theo từng kho kiểm tra server-side** khi presign (tính cả upload PENDING/reserved đang sống): kho đạt ngưỡng dừng (mặc định 9,5GB/10GB) thì tự chuyển sang kho kế tiếp; tất cả đầy → 507.
 - Track mọi object đã cấp presign (bảng `storage_objects`) → phát hiện + dọn file mồ côi.
 
 ### Nhập hàng loạt từ thư mục
@@ -98,6 +98,13 @@ Chi tiết xử lý:
 - Toolbar chỉ thu gọn/mở bằng tay (nút sách + FAB nổi) — không tự ẩn khi chạm/cuộn.
 - Cài đặt lưu localStorage: chế độ, fit (width/height/original), khoảng cách trang, nền đọc (tối/đen/sáng), số trang preload.
 - Tự lưu tiến độ (throttle + khi rời trang/ẩn tab), "Tiếp tục đọc", lịch sử đọc.
+
+### Lưu trữ đa kho (Multi-Storage: R2 + Backblaze B2 + S3-compatible)
+
+- **Nhiều kho đồng thời** — Cloudflare R2 (mặc định, priority 1) và Backblaze B2 private bucket (priority 2), thêm kho S3-compatible bất kỳ qua Admin mà không sửa code. Mỗi kho có free quota/quota/threshold riêng (mặc định 10GB/10GB/9,5GB) — **không còn hạn mức 100GB hardcode** như trước.
+- **Tự động phân phối (Priority Fill mặc định)**: upload mới đổ vào kho ưu tiên còn trống theo ngưỡng; đầy thì chuyển kho kế tiếp; tất cả đầy → từ chối 507 rõ ràng. Hỗ trợ cả Round Robin / Least Used / Maximum Available / Manual. Reserve dung lượng nguyên tử (RPC ở DB mode) chống race khi upload đồng thời.
+- **Trang Quản lý lưu trữ** đầy đủ: tổng quan các kho (đã dùng/free/objects/cảnh báo 70%·85%·đầy), thẻ từng kho, Thêm/Sửa kho (test kết nối trước khi lưu, credentials mã hóa AES-256-GCM), bật/tắt, chỉ-đọc, đổi priority/ngưỡng, Đồng bộ dung lượng, Quét bucket đối chiếu, Duyệt objects, Nhật ký thao tác, và **Di chuyển dữ liệu giữa các kho** (dry-run → copy → verify → cập nhật DB → xóa nguồn tùy chọn, pause/resume/cancel).
+- **Tương thích ngược tuyệt đối**: ảnh cũ trên R2 giữ nguyên key/bucket, đọc bình thường; trước khi chạy migration `0003` app tự chạy ở chế độ env fallback (provider từ `R2_*`/`B2_*`). Chi tiết: `docs/STORAGE_ARCHITECTURE.md`, `docs/STORAGE_CONFIGURATION.md`, `docs/STORAGE_MIGRATION.md`.
 
 ### Lưu trữ (toàn vẹn DB ↔ R2)
 - Thống kê dung lượng thật từ DB metadata — **SUM toàn bộ bằng phân trang** (không bị PostgREST cắt 1000 row), kèm breakdown: đã xác nhận / chờ finalize / chờ xóa / mồ côi.
@@ -197,6 +204,7 @@ Script seed **chỉ ghi vào DB/bucket của shim local** (từ chối chạy n�
    **Vòng đời `ADMIN_PASSWORD` (bootstrap-only)**: biến này chỉ cần lúc tạo tài khoản lần đầu. Sau khi tài khoản đã tồn tại trong Supabase Auth: (1) đổi mật khẩu tại Authentication > Users, (2) **xóa `ADMIN_PASSWORD`** khỏi env production. Login/refresh/logout/readiness hoạt động bình thường không cần nó — mật khẩu do Supabase Auth quản lý. Ứng dụng không bao giờ tạo lại/reset tài khoản admin đã tồn tại.
 4. **Chạy migration SQL** (production): mở **SQL Editor**, dán toàn bộ `supabase/migrations/0001_init.sql`, Run. Migration tạo 12 bảng (10 bảng dữ liệu + `app_config` + `rate_limit_hits`), bật RLS **admin-only** và seed `app_config.admin_user_id`.
 5. Xác minh RLS: `bun run verify:rls` (Phase A kiểm tra key chạy được ngay cả trước migration; phần RLS cần bảng — anon + non-admin bị từ chối, script tạo user Supabase tạm + dòng test riêng, xóa sạch sau).
+8. **Chạy migration Multi-Storage (0003)** để dùng quản lý kho trong DB: SQL Editor → dán `supabase/migrations/0003_multi_storage.sql` → Run, đặt `STORAGE_ENCRYPTION_KEY` trong `.env`, rồi `bun run scripts/backfill-storage-providers.ts` (dry-run) và `--apply`. Trước khi chạy bước này app vẫn hoạt động ở env fallback với `R2_*`/`B2_*` — xem `docs/STORAGE_CONFIGURATION.md`.
 6. **Chuyển dữ liệu SQLite dev sang PostgreSQL** (nếu cần giữ dữ liệu cũ): `bun run db:migrate:sqlite-to-postgres` (dry-run trước, `--apply` khi chắc chắn — xem chi tiết trong script).
 7. `ADMIN_USER_ID` **bắt buộc trong production**: readiness (`/api/health/ready`) báo degraded nếu thiếu, sai định dạng UUID, hoặc không khớp `app_config.admin_user_id`.
 
@@ -256,7 +264,7 @@ Script seed **chỉ ghi vào DB/bucket của shim local** (từ chối chạy n�
    - `AUTH_PROVIDER=supabase`, `ADMIN_EMAIL`, `ADMIN_USER_ID=<uuid>` — yêu cầu đã chạy migration SQL + bootstrap admin **trước đó** (mục 4)
    - `AUTH_SECRET` (chuỗi 64 hex riêng cho production — không dùng lại của dev)
    - `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`, `R2_ENDPOINT`
-   - `NEXT_PUBLIC_APP_URL=https://<domain>`; tùy chọn: `R2_ALLOWED_ORIGINS=https://<domain>`, `STORAGE_QUOTA_GB`, `SIGNED_URL_EXPIRY_SECONDS`
+   - `NEXT_PUBLIC_APP_URL=https://<domain>`; tùy chọn: `R2_ALLOWED_ORIGINS=https://<domain>`, `R2_MAX_STORAGE_GB`, `B2_BUCKET_NAME/B2_ACCESS_KEY_ID/B2_SECRET_ACCESS_KEY/B2_ENDPOINT/B2_REGION/B2_MAX_STORAGE_GB` (kho B2 thứ hai), `STORAGE_STRATEGY`, `STORAGE_ENCRYPTION_KEY` (bắt buộc khi thêm kho qua Admin UI), `SIGNED_URL_EXPIRY_SECONDS`. ⚠️ `STORAGE_QUOTA_GB` cũ không còn được dùng.
    - **KHÔNG đặt `ADMIN_PASSWORD` vào Vercel Production env** — biến này **bootstrap-only**: chỉ cần trong `.env` local khi chạy `scripts/bootstrap-admin.ts` lần đầu. Sau khi tài khoản đã tồn tại, đổi mật khẩu tại Supabase Dashboard > Authentication rồi xóa hẳn biến khỏi mọi env. Login/refresh/logout/readiness không đọc `ADMIN_PASSWORD` khi tài khoản đã tồn tại (mật khẩu do Supabase Auth quản lý).
 3. **Build Command**: `bun run db:generate:pg && bun run build` (sinh Prisma client PostgreSQL rồi build).
 4. **CI gate trước khi promote**: chỉ merge vào `main` khi GitHub Actions CI xanh (lint, typecheck, unit tests, `bun audit`, production build — xem `.github/workflows/ci.yml`). Vercel deploy Production từ `main`, nên mọi commit vào `main` phải đi qua PR có CI xanh (branch protection yêu cầu các check này). Nếu deploy thủ công qua Vercel CLI: chạy `bun audit --audit-level=high` tại local trước khi promote.
@@ -332,7 +340,7 @@ bun test tests/integration.test.ts  # 57 integration tests (cần server + Supab
 - **Database (Supabase)**: Dashboard > Database > Backups (daily tự động theo plan) + export SQL thủ công định kỳ (SQL Editor > Download). **Backup database KHÔNG bao gồm ảnh trên R2.**
 - **R2**: bật **Object Versioning** hoặc dùng R2 Inventory/export nếu cần khả năng phục hồi ảnh; sao lưu bucket bằng công cụ đồng bộ (vd `rclone`) nếu muốn.
 - **Khôi phục**: restore DB → chạy `bun run scripts/setup-r2.ts` (kiểm tra bucket) → Storage UI > Audit để đối chiếu metadata ↔ object (cleanup xóa mồ côi/`failed` retry nếu lệch).
-- Quy mô 100GB: cẩn thận hạn mức Cloudflare (Class A/B operations + storage) — quota `STORAGE_QUOTA_GB` của app là hạn mức mềm phía ứng dụng.
+- Quy mô multi-storage: ngưỡng dừng mặc định 9,5GB/kho (free tier 10GB) là giới hạn mềm phía ứng dụng — dung lượng bị tính phí thật có thể gồm cả versions cũ/multipart dang dở ngoài tầm app quản lý; dùng "Quét bucket" trong Quản lý lưu trữ để đối chiếu. Cẩn thận hạn mức operations/egress của từng nhà cung cấp.
 
 ---
 

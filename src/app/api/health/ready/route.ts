@@ -5,9 +5,9 @@
 // danh sach bien thieu, chi tiet exception.
 import { NextRequest, NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
-import { headBucket } from "@/lib/r2";
 import { missingEnvVars, getEnv, isValidUuid } from "@/lib/env";
 import { requireAdmin, withErrorHandling } from "@/lib/api";
+import { getAdapter, getDbModeStatus, listProviders } from "@/lib/storage/registry";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -33,8 +33,25 @@ export const GET = withErrorHandling(async (req: NextRequest) => {
     checks.database = false;
   }
 
+  // Multi-storage: kiem tra tung kho dang bat; `r2` boolean giu tuong thich
+  // (true khi kho mac dinh truy cap duoc), them chi tiet tung kho o `storageProviders`.
   try {
-    checks.r2 = await headBucket();
+    const providers = (await listProviders()).filter((p) => p.enabled);
+    const results: Record<string, boolean> = {};
+    let defaultOk = false;
+    for (const p of providers) {
+      try {
+        const adapter = await getAdapter(p);
+        results[p.code] = await adapter.headBucket();
+      } catch {
+        results[p.code] = false;
+      }
+    }
+    const firstCode = providers[0]?.code;
+    defaultOk = firstCode ? results[firstCode] === true : false;
+    checks.r2 = defaultOk;
+    checks.storageProviders = results;
+    checks.storageDbMode = (await getDbModeStatus()).dbMode;
   } catch {
     checks.r2 = false;
   }

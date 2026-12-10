@@ -182,25 +182,96 @@ model ReadingHistory {
 
 // ---- Metadata file tren R2 (theo doi upload & orphan cleanup) ---
 model StorageObject {
-  id          String    @id @default(uuid()) @db.Uuid
-  objectKey   String    @unique @map("object_key")
-  kind        String // PAGE | COVER
-  status      String    @default("PENDING") // PENDING | CONFIRMED | DELETE_PENDING
-  fileName    String?   @map("file_name")
-  fileSize    BigInt    @default(0) @map("file_size") @db.BigInt
-  mimeType    String?   @map("mime_type")
-  mangaId     String?   @map("manga_id") @db.Uuid
-  chapterId   String?   @map("chapter_id") @db.Uuid
-  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  confirmedAt DateTime? @map("confirmed_at") @db.Timestamptz(6)
+  id                 String    @id @default(uuid()) @db.Uuid
+  objectKey          String    @unique @map("object_key")
+  kind               String // PAGE | COVER
+  status             String    @default("PENDING") // PENDING | CONFIRMED | DELETE_PENDING
+  fileName           String?   @map("file_name")
+  fileSize           BigInt    @default(0) @map("file_size") @db.BigInt
+  mimeType           String?   @map("mime_type")
+  mangaId            String?   @map("manga_id") @db.Uuid
+  chapterId          String?   @map("chapter_id") @db.Uuid
+  storageProviderId  String?   @map("storage_provider_id") @db.Uuid
+  checksum           String?
+  etag               String?
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  confirmedAt        DateTime? @map("confirmed_at") @db.Timestamptz(6)
 
-  manga   Manga?   @relation(fields: [mangaId], references: [id], onDelete: SetNull)
-  chapter Chapter? @relation(fields: [chapterId], references: [id], onDelete: SetNull)
+  manga    Manga?           @relation(fields: [mangaId], references: [id], onDelete: SetNull)
+  chapter  Chapter?         @relation(fields: [chapterId], references: [id], onDelete: SetNull)
+  provider StorageProvider? @relation(fields: [storageProviderId], references: [id], onDelete: SetNull)
 
   @@index([status, createdAt])
   @@index([mangaId])
   @@index([chapterId])
+  @@index([storageProviderId])
   @@map("storage_objects")
+}
+
+// ---- Kho luu tru (multi-storage: R2/B2/S3...) — migration 0003 ----
+model StorageProvider {
+  id                      String    @id @default(uuid()) @db.Uuid
+  code                    String    @unique
+  name                    String
+  providerType            String    @map("provider_type") // cloudflare-r2|backblaze-b2|amazon-s3|s3-compatible
+  bucketName              String    @map("bucket_name")
+  endpoint                String
+  region                  String?
+  credentialSource        String    @default("env") @map("credential_source") // env|db
+  encryptedAccessKeyId    String?   @map("encrypted_access_key_id")
+  encryptedSecretAccessKey String?  @map("encrypted_secret_access_key")
+  freeQuotaBytes          BigInt    @default(0) @map("free_quota_bytes") @db.BigInt
+  quotaBytes              BigInt    @default(0) @map("quota_bytes") @db.BigInt
+  thresholdBytes          BigInt    @default(0) @map("threshold_bytes") @db.BigInt
+  usedBytes               BigInt    @default(0) @map("used_bytes") @db.BigInt
+  reservedBytes           BigInt    @default(0) @map("reserved_bytes") @db.BigInt
+  bucketBytes             BigInt?   @map("bucket_bytes") @db.BigInt
+  bucketObjectCount       Int?      @map("bucket_object_count")
+  objectCount             Int       @default(0) @map("object_count")
+  priority                Int       @default(100)
+  enabled                 Boolean   @default(true)
+  readOnly                Boolean   @default(false) @map("read_only")
+  healthStatus            String    @default("unknown") @map("health_status")
+  lastHealthCheckAt       DateTime? @map("last_health_check_at") @db.Timestamptz(6)
+  lastSyncAt              DateTime? @map("last_sync_at") @db.Timestamptz(6)
+  createdAt               DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  objects         StorageObject[]
+  sourceOps       StorageOperation[] @relation("OperationSource")
+  destOps         StorageOperation[] @relation("OperationDest")
+
+  @@index([priority])
+  @@map("storage_providers")
+}
+
+// ---- Nhat ky dong bo / di chuyen giua cac kho ----
+model StorageOperation {
+  id                String    @id @default(uuid()) @db.Uuid
+  type              String // SYNC|MIGRATE|...
+  sourceProviderId  String?   @map("source_provider_id") @db.Uuid
+  destProviderId    String?   @map("dest_provider_id") @db.Uuid
+  status            String    @default("PLANNED")
+  totalCount        Int       @default(0) @map("total_count")
+  completedCount    Int       @default(0) @map("completed_count")
+  failedCount       Int       @default(0) @map("failed_count")
+  totalBytes        BigInt    @default(0) @map("total_bytes") @db.BigInt
+  transferredBytes  BigInt    @default(0) @map("transferred_bytes") @db.BigInt
+  payloadJson       Json?     @map("payload")
+  errorDetails      String?   @map("error_details")
+  retryCount        Int       @default(0) @map("retry_count")
+  startedAt         DateTime? @map("started_at") @db.Timestamptz(6)
+  completedAt       DateTime? @map("completed_at") @db.Timestamptz(6)
+  createdBy         String?   @map("created_by")
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  sourceProvider StorageProvider? @relation("OperationSource", fields: [sourceProviderId], references: [id], onDelete: SetNull)
+  destProvider   StorageProvider? @relation("OperationDest", fields: [destProviderId], references: [id], onDelete: SetNull)
+
+  @@index([type, createdAt])
+  @@index([status])
+  @@map("storage_operations")
 }
 
 // ---- Rate limit (DB-backed fixed window, han che brute force) ---

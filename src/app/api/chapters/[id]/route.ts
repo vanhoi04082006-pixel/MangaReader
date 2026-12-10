@@ -9,7 +9,7 @@ import {
   deleteChapter,
   listPages,
 } from "@/services/chapter-service";
-import { presignGetMany } from "@/lib/r2";
+import { presignGetManyForKeys } from "@/lib/storage/manager";
 import { supabase } from "@/lib/supabase";
 
 export const runtime = "nodejs";
@@ -25,7 +25,7 @@ export const GET = withErrorHandling<Ctx>(async (req, ctx) => {
   if (!chapter) return fail("Không tìm thấy chương.", 404, "not_found");
 
   const pages = await listPages(id);
-  const urls = await presignGetMany(pages.map((p) => p.objectKey));
+  const urls = await presignGetManyForKeys(pages.map((p) => ({ key: p.objectKey })));
 
   return ok({
     chapter: {

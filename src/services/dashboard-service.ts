@@ -3,14 +3,14 @@
 // =============================================================
 
 import { supabase } from "@/lib/supabase";
-import { getEnv } from "@/lib/env";
+import { getTotalThresholdBytes } from "@/lib/storage/manager";
 import { continueReading } from "@/services/progress-service";
 import { getMangaSummaries } from "@/services/manga-service";
 import { getStorageUsageCached } from "@/services/storage-service";
 import type { DashboardDto, RecentUploadItemDto } from "@/types";
 
 export async function getDashboard(userId: string): Promise<DashboardDto> {
-  const env = getEnv();
+  const storageQuotaBytes = await getTotalThresholdBytes();
 
   // So luong truyen hien thi o muc "Truyen moi them" (dashboard)
   const RECENTLY_ADDED_LIMIT = 14;
@@ -60,7 +60,7 @@ export async function getDashboard(userId: string): Promise<DashboardDto> {
     chapterCount: chapterCount.count ?? 0,
     pageCount: pageCount.count ?? 0,
     storageUsedBytes,
-    storageQuotaBytes: env.storageQuotaBytes,
+    storageQuotaBytes,
     favoriteCount: favoriteCount.count ?? 0,
     genreCount: genreCount.count ?? 0,
     continueReading: continueList,

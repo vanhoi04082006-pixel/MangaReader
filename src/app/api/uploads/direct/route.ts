@@ -16,12 +16,11 @@
 // KY THUAT: proxy da bi gioi han 4MB nen doc buffer + dem byte chinh xac
 // (tranh van de checksum/streaming cua AWS SDK voi R2).
 import { NextRequest, NextResponse } from "next/server";
-import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { ok, fail, requireAdminMutation, withErrorHandling, ApiError } from "@/lib/api";
-import { r2 } from "@/lib/r2";
 import { supabase } from "@/lib/supabase";
 import { MAX_FILE_SIZE, MAX_PROXY_FILE_SIZE, IMAGE_MIME_TYPES } from "@/schemas";
-import { getEnv } from "@/lib/env";
+import { putForKey } from "@/lib/storage/manager";
+import { getDbModeStatus, stripProviderPrefix } from "@/lib/storage/registry";
 import { hitRateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
@@ -53,9 +52,12 @@ export const POST = withErrorHandling(async (req: NextRequest) => {
   }
 
   // Chi cho phep upload vao key da dang ky VA con PENDING
-  const { data: row } = await supabase
-    .from("storage_objects")
-    .select("object_key, kind, status, mime_type, manga_id, chapter_id, file_size")
+  const dbStatus = await getDbModeStatus();
+  const cols = dbStatus.providerIdColumn
+    ? "object_key, kind, status, mime_type, manga_id, chapter_id, file_size, storage_provider_id"
+    : "object_key, kind, status, mime_type, manga_id, chapter_id, file_size";
+  const { data: row } = await (supabase.from("storage_objects") as any)
+    .select(cols)
     .eq("object_key", key)
     .maybeSingle();
   if (!row) {
@@ -73,15 +75,16 @@ export const POST = withErrorHandling(async (req: NextRequest) => {
   if (row.mime_type && row.mime_type !== contentType) {
     return fail("Content-Type không khớp metadata đã đăng ký.", 400, "mime_mismatch");
   }
+  const bareKey = stripProviderPrefix(key);
   if (row.kind === "PAGE") {
     if (!row.manga_id || !row.chapter_id) {
       throw new ApiError("Metadata object PAGE không đầy đủ.", 400, "bad_metadata");
     }
-    if (!key.startsWith(`mangas/${row.manga_id}/chapters/${row.chapter_id}/`)) {
+    if (!bareKey.startsWith(`mangas/${row.manga_id}/chapters/${row.chapter_id}/`)) {
       throw new ApiError("Object key không thuộc namespace của chương này.", 400, "bad_namespace");
     }
   } else if (row.kind === "COVER") {
-    if (!row.manga_id || !key.startsWith(`mangas/${row.manga_id}/covers/`)) {
+    if (!row.manga_id || !bareKey.startsWith(`mangas/${row.manga_id}/covers/`)) {
       throw new ApiError("Object key không thuộc namespace cover của truyện này.", 400, "bad_namespace");
     }
   }
@@ -103,7 +106,7 @@ export const POST = withErrorHandling(async (req: NextRequest) => {
     return fail(
       `File ${Math.round(declared / 1024 / 1024)}MB vượt quá giới hạn proxy (${Math.round(
         MAX_PROXY_FILE_SIZE / 1024 / 1024
-      )}MB). Cần cấu hình CORS cho bucket R2 để upload trực tiếp.`,
+      )}MB). Cần cấu hình CORS cho bucket đích để upload trực tiếp.`,
       413,
       "proxy_too_large"
     );
@@ -168,22 +171,18 @@ export const POST = withErrorHandling(async (req: NextRequest) => {
     );
   }
 
-  // ---- PUT len R2 (buffer da gioi han <= 4MB) ----
-  const env = getEnv();
+  // ---- PUT len dung kho cua object (buffer da gioi han <= 4MB) ----
   const body = Buffer.concat(chunks);
   try {
-    await r2().send(
-      new PutObjectCommand({
-        Bucket: env.r2.bucket,
-        Key: key,
-        Body: body,
-        ContentType: contentType,
-        CacheControl: "private, max-age=604800",
-      })
-    );
+    await putForKey({
+      key,
+      providerId: (row as { storage_provider_id?: string | null }).storage_provider_id ?? null,
+      body,
+      contentType,
+    });
   } catch (err) {
-    console.error("[uploads/direct] R2 put failed:", err);
-    return fail("Upload lên R2 thất bại.", 502, "r2_error");
+    console.error("[uploads/direct] storage put failed:", err);
+    return fail("Upload lên kho lưu trữ thất bại.", 502, "storage_error");
   }
 
   // Cap nhat dung luong theo byte DA DEM (khong tin header):

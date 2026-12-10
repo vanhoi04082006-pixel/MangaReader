@@ -71,6 +71,23 @@ function positiveIntFromEnv(name: string, fallback: number): number {
   return parsed;
 }
 
+/**
+ * Parse so GB dang float (VD: 9.5) tu env, FAIL CLOSED khi khong hop le.
+ * Dung cho nguong dung luong theo tung provider (R2/B2), thay cho
+ * STORAGE_QUOTA_GB=100 cu (khong phan anh han muc that cua nha cung cap).
+ */
+function positiveGbFromEnv(name: string, fallback: number): number {
+  const raw = str(name);
+  if (raw === undefined) return fallback;
+  const parsed = parseFloat(raw);
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    throw new Error(
+      `[env] ${name} phai la so duong (vi du 9.5) — gia tri hien tai khong parse duoc`
+    );
+  }
+  return parsed;
+}
+
 export function getEnv() {
   const provider = effectiveAuthProvider();
   return {
@@ -93,12 +110,36 @@ export function getEnv() {
       secretAccessKey: str("R2_SECRET_ACCESS_KEY"),
       bucket: str("R2_BUCKET_NAME", "manga-storage"),
       endpoint: str("R2_ENDPOINT"),
+      // Han muc mien phi cua R2 (GB = GiB dung quy uoc app) va nguong chan upload.
+      freeQuotaGb: positiveGbFromEnv("R2_FREE_QUOTA_GB", 10),
+      maxStorageGb: positiveGbFromEnv("R2_MAX_STORAGE_GB", 9.5),
+    },
+    b2: {
+      bucketId: str("B2_BUCKET_ID"),
+      accessKeyId: str("B2_ACCESS_KEY_ID"),
+      secretAccessKey: str("B2_SECRET_ACCESS_KEY"),
+      bucket: str("B2_BUCKET_NAME"),
+      endpoint: str("B2_ENDPOINT", "https://s3.us-east-005.backblazeb2.com"),
+      region: str("B2_REGION", "us-east-005"),
+      freeQuotaGb: positiveGbFromEnv("B2_FREE_QUOTA_GB", 10),
+      maxStorageGb: positiveGbFromEnv("B2_MAX_STORAGE_GB", 9.5),
+    },
+    storage: {
+      strategy: str("STORAGE_STRATEGY", "priority-fill"),
+      // Khoa AES-256-GCM ma hoa credentials luu trong DB (server-only).
+      encryptionKey: str("STORAGE_ENCRYPTION_KEY"),
     },
     appUrl: str("NEXT_PUBLIC_APP_URL") ?? "http://localhost:3000",
-    // Fail closed: gia tri khong parse duoc -> throw (khong bao gio NaN qua
-    // so sanh quota). SigV4 presign toi da 7 ngay (604800s).
+    // DEPRECATED (compat): tong nguong chan cua cac provider cau hinh qua env
+    // (R2 luon co; B2 chi khi da cau hinh bucket + credentials).
+    // Code moi dung StorageManager.getTotalThresholdBytes() (tinh ca provider trong DB).
+    // LUU Y: truoc day day la STORAGE_QUOTA_GB mac dinh 100 — khong con dung nua:
+    // 100GB la so app tu dat, khong phai han muc that cua R2/B2 (10GB free/kho).
     storageQuotaBytes:
-      positiveIntFromEnv("STORAGE_QUOTA_GB", 100) * 1024 * 1024 * 1024,
+      positiveGbFromEnv("R2_MAX_STORAGE_GB", 9.5) * 1024 * 1024 * 1024 +
+      (str("B2_BUCKET_NAME") && str("B2_ACCESS_KEY_ID") && str("B2_SECRET_ACCESS_KEY")
+        ? positiveGbFromEnv("B2_MAX_STORAGE_GB", 9.5) * 1024 * 1024 * 1024
+        : 0),
     signedUrlExpiry: Math.min(
       positiveIntFromEnv("SIGNED_URL_EXPIRY_SECONDS", 3600),
       604800

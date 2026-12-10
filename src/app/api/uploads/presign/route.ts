@@ -1,16 +1,22 @@
-// POST /api/uploads/presign — cap presigned PUT URL (upload truc tiep browser -> R2)
+// POST /api/uploads/presign — cap presigned PUT URL (browser -> storage provider duoc chon)
 // Moi URL duoc track bang StorageObject (PENDING) de xu ly orphan.
 //
 // Bao mat:
 // - requireAdmin (chi admin duoc cap URL)
-// - KY ca Content-Length (fileSize da khai bao) -> R2 tu choi neu sai kich thuoc
-// - Kiem tra storage quota phia server (CONFIRMED + PENDING moi)
+// - KY ca Content-Length (fileSize da khai bao) -> provider tu choi neu sai kich thuoc
+// - Chon kho theo strategy (mac dinh priority-fill) + reserve dung luong nguyen tu
+//   (RPC atomic o DB mode / ledger o env fallback). Tat ca kho day -> 507 quota_exceeded.
+// - storageProviderId (tu client) = manual selection — khong tu dong spill sang kho khac.
 import { NextRequest, NextResponse } from "next/server";
 import { ok, fail, parseBody, requireAdminMutation, withErrorHandling, ApiError } from "@/lib/api";
 import { presignSchema, MAX_FILE_SIZE } from "@/schemas";
 import { supabase } from "@/lib/supabase";
-import { presignPut, pageObjectKey, coverObjectKey, extFromMime } from "@/lib/r2";
-import { getQuotaUsageBytes } from "@/services/storage-service";
+import { extFromMime, pageObjectKey, coverObjectKey } from "@/lib/r2";
+import {
+  acquireUploadSlot,
+  presignPutFor,
+} from "@/lib/storage/manager";
+import { getDbModeStatus } from "@/lib/storage/registry";
 import { hitRateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
@@ -19,7 +25,6 @@ export const dynamic = "force-dynamic";
 export const POST = withErrorHandling(async (req: NextRequest) => {
   const user = await requireAdminMutation(req);
 
-  // Rate limit presign theo user (upload hang loat can nhieu URL)
   const rl = await hitRateLimit(`presign:${user.id}`, RATE_LIMITS.presign.limit, RATE_LIMITS.presign.windowMs);
   if (!rl.allowed) {
     return NextResponse.json(
@@ -38,9 +43,6 @@ export const POST = withErrorHandling(async (req: NextRequest) => {
     throw new ApiError("Mỗi ảnh tối đa 100MB.", 413, "too_large");
   }
 
-  // Xac thuc moi quan he du lieu
-  // (FK chapters.manga_id -> mangas.id: chapter ton tai = manga ton tai,
-  //  nen voi PAGE chi can kiem tra chapter thuoc dung truyen.)
   if (input.kind === "PAGE") {
     if (!input.chapterId) {
       return fail("Thiếu ID chương để upload trang.", 400, "missing_chapter");
@@ -54,29 +56,23 @@ export const POST = withErrorHandling(async (req: NextRequest) => {
     if (!manga) return fail("Không tìm thấy truyện.", 404, "not_found");
   }
 
-  // ---- Kiem tra storage quota (server-side) ----
-  // CONFIRMED + PENDING tuoi (< 24h) + file sap them. Dung helper co
-  // cache 60s (phan trang dung — cu scan toan bang cho MOI presign va
-  // con sai vi PostgREST cat 1000 row).
-  const { usedBytes, quotaBytes } = await getQuotaUsageBytes(input.fileSize);
-  if (usedBytes > quotaBytes) {
-    return fail(
-      `Vượt hạn mức lưu trữ (${Math.round(quotaBytes / 1024 / 1024 / 1024)}GB). ` +
-        `Đã dùng ~${(usedBytes / 1024 / 1024 / 1024).toFixed(2)}GB. Hãy dọn dẹp file hoặc tăng STORAGE_QUOTA_GB.`,
-      507,
-      "quota_exceeded"
-    );
-  }
+  // Chon kho + reserve dung luong (atomic). Nem ApiError 507 neu tat ca kho day.
+  const providerRef = input.storageProviderId?.trim() ? input.storageProviderId.trim() : undefined;
+  const slot = await acquireUploadSlot(input.fileSize, {
+    providerId: providerRef,
+    providerCode: providerRef,
+  });
 
-  const objectKey =
+  const baseKey =
     input.kind === "PAGE" && input.chapterId
       ? pageObjectKey(input.mangaId, input.chapterId, input.pageNumber ?? 0, ext)
       : coverObjectKey(input.mangaId, ext);
+  const objectKey = slot.keyFor(baseKey);
+  const dbStatus = await getDbModeStatus();
 
-  // Track object truoc khi cap URL (neu upload bi gian doan -> audit phat hien)
-  const { data: storageObject, error: soErr } = await supabase
-    .from("storage_objects")
-    .insert({
+  let storageObjectId: string | undefined;
+  try {
+    const insertPayload: Record<string, unknown> = {
       object_key: objectKey,
       kind: input.kind,
       status: "PENDING",
@@ -85,23 +81,46 @@ export const POST = withErrorHandling(async (req: NextRequest) => {
       mime_type: input.mimeType,
       manga_id: input.mangaId,
       chapter_id: input.kind === "PAGE" ? input.chapterId ?? null : null,
-    })
-    .select()
-    .single();
-  if (soErr) throw new ApiError(`Tạo storage object thất bại: ${soErr.message}`, 500);
+    };
+    if (dbStatus.providerIdColumn && slot.provider.source === "db") {
+      insertPayload.storage_provider_id = slot.provider.id;
+    }
+    const { data: storageObject, error: soErr } = await supabase
+      .from("storage_objects")
+      .insert(insertPayload)
+      .select("id")
+      .single();
+    if (soErr) throw new ApiError(`Tạo storage object thất bại: ${soErr.message}`, 500);
+    storageObjectId = (storageObject as { id: string }).id;
+  } catch (err) {
+    await slot.release().catch(() => undefined);
+    throw err;
+  }
 
-  // KY kem Content-Length: R2 tu choi PUT neu kich thuoc thuc te khac khai bao.
-  // (neu R2 khong ap dung, finalize se HeadObject verify — lop thu hai)
-  const uploadUrl = await presignPut({
-    key: objectKey,
-    contentType: input.mimeType,
-    contentLength: input.fileSize,
-    expiresIn: 15 * 60,
-  });
-
-  return ok({
-    objectKey,
-    uploadUrl,
-    storageObjectId: storageObject.id,
-  });
+  try {
+    const uploadUrl = await presignPutFor(slot.provider, {
+      key: objectKey,
+      contentType: input.mimeType,
+      contentLength: input.fileSize,
+      expiresIn: 15 * 60,
+    });
+    return ok({
+      objectKey,
+      uploadUrl,
+      storageObjectId,
+      storageProviderId: slot.provider.id,
+      storageProviderCode: slot.provider.code,
+    });
+  } catch (err) {
+    // Giai phong reserve + xoa row PENDING vua tao (chua co object nao tren provider)
+    await slot.release().catch(() => undefined);
+    if (storageObjectId) {
+      try {
+        await supabase.from("storage_objects").delete().eq("id", storageObjectId);
+      } catch {
+        /* row PENDING se duoc cleanup xu ly */
+      }
+    }
+    throw err;
+  }
 }) as unknown as (req: NextRequest) => Promise<NextResponse>;

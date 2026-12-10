@@ -19,6 +19,7 @@ import type {
   PageDto,
   Paginated,
   ReaderPayloadDto,
+  StorageOverviewDto,
   StorageStatsDto,
 } from "@/types";
 import type {
@@ -43,6 +44,8 @@ export const qk = {
   genres: ["genres"] as const,
   history: (page: number) => ["history", page] as const,
   storageStats: ["storage-stats"] as const,
+  storageProviders: ["storage-providers"] as const,
+  storageMigrations: ["storage-migrations"] as const,
 };
 
 // ---------------- Queries ----------------
@@ -155,6 +158,21 @@ export function useStorageStats(options?: Partial<UseQueryOptions<StorageStatsDt
   });
 }
 
+export function useStorageProviders(options?: Partial<UseQueryOptions<StorageOverviewDto>>) {
+  return useQuery({
+    queryKey: qk.storageProviders,
+    queryFn: () => api.get<StorageOverviewDto>("/api/storage/providers"),
+    ...options,
+  });
+}
+
+export function useStorageMigrations() {
+  return useQuery({
+    queryKey: qk.storageMigrations,
+    queryFn: () => api.get<{ items: import("@/types").StorageMigrationDto[] }>("/api/storage/migrations"),
+  });
+}
+
 // ---------------- Mutations ----------------
 
 function useInvalidators() {
@@ -166,7 +184,11 @@ function useInvalidators() {
     invalidateChapter: (id: string) => qc.invalidateQueries({ queryKey: ["chapter", id] }),
     invalidateDashboard: () => qc.invalidateQueries({ queryKey: ["dashboard"] }),
     invalidateHistory: () => qc.invalidateQueries({ queryKey: ["history"] }),
-    invalidateStorage: () => qc.invalidateQueries({ queryKey: ["storage-stats"] }),
+    invalidateStorage: () => {
+      void qc.invalidateQueries({ queryKey: ["storage-stats"] });
+      void qc.invalidateQueries({ queryKey: qk.storageProviders });
+      void qc.invalidateQueries({ queryKey: qk.storageMigrations });
+    },
     invalidateReader: (id: string) => qc.invalidateQueries({ queryKey: ["reader", id] }),
   };
 }

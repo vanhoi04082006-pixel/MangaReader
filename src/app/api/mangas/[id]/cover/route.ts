@@ -11,7 +11,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { ok, requireAdminDestructive, parseBody, fail, withErrorHandling, ApiError } from "@/lib/api";
 import { coverFinalizeSchema, MAX_FILE_SIZE } from "@/schemas";
 import { supabase } from "@/lib/supabase";
-import { headObject } from "@/lib/r2";
+import { confirmFinalizedObjects, headForKey } from "@/lib/storage/manager";
+import { getDbModeStatus, stripProviderPrefix } from "@/lib/storage/registry";
 import { setMangaCover } from "@/services/manga-service";
 
 export const runtime = "nodejs";
@@ -29,9 +30,12 @@ export const POST = withErrorHandling<Ctx>(async (req, ctx) => {
   if (!manga) return fail("Không tìm thấy truyện.", 404, "not_found");
 
   // Verify metadata dang ky trong DB
-  const { data: row } = await supabase
-    .from("storage_objects")
-    .select("object_key, kind, status, manga_id, file_size")
+  const dbStatus = await getDbModeStatus();
+  const cols = dbStatus.providerIdColumn
+    ? "object_key, kind, status, manga_id, file_size, storage_provider_id"
+    : "object_key, kind, status, manga_id, file_size";
+  const { data: row } = await (supabase.from("storage_objects") as any)
+    .select(cols)
     .eq("object_key", input.objectKey)
     .maybeSingle();
   const expectedPrefix = `mangas/${mangaId}/covers/`;
@@ -47,7 +51,7 @@ export const POST = withErrorHandling<Ctx>(async (req, ctx) => {
   if (row.manga_id !== mangaId) {
     throw new ApiError("Object không thuộc truyện này.", 403, "bad_owner");
   }
-  if (!input.objectKey.startsWith(expectedPrefix)) {
+  if (!stripProviderPrefix(input.objectKey).startsWith(expectedPrefix)) {
     throw new ApiError("Object key không thuộc namespace cover của truyện.", 400, "bad_namespace");
   }
   if (Number(row.file_size) !== input.fileSize) {
@@ -58,14 +62,15 @@ export const POST = withErrorHandling<Ctx>(async (req, ctx) => {
     );
   }
 
-  // Verify object ton tai tren R2 voi dung kich thuoc/mime
-  const head = await headObject(input.objectKey);
+  // Verify object ton tai tren dung kho cua no voi dung kich thuoc/mime
+  const rowProviderId = (row as { storage_provider_id?: string | null }).storage_provider_id ?? null;
+  const head = await headForKey(input.objectKey, rowProviderId);
   if (!head) {
-    throw new ApiError("Object chưa tồn tại trên R2 (upload chưa hoàn tất?).", 400, "r2_missing");
+    throw new ApiError("Object chưa tồn tại trên kho lưu trữ (upload chưa hoàn tất?).", 400, "r2_missing");
   }
   if (head.contentLength !== input.fileSize) {
     throw new ApiError(
-      `Kích thước trên R2 (${head.contentLength}B) khác khai báo (${input.fileSize}B).`,
+      `Kích thước trên kho lưu trữ (${head.contentLength}B) khác khai báo (${input.fileSize}B).`,
       400,
       "size_mismatch"
     );
@@ -76,12 +81,13 @@ export const POST = withErrorHandling<Ctx>(async (req, ctx) => {
   const normalize = (m?: string | null) => (m === "image/jpg" ? "image/jpeg" : m ?? "");
   if (normalize(head.contentType) !== normalize(input.mimeType)) {
     throw new ApiError(
-      `Content-Type trên R2 (${head.contentType ?? "?"}) khác khai báo (${input.mimeType}).`,
+      `Content-Type trên kho lưu trữ (${head.contentType ?? "?"}) khác khai báo (${input.mimeType}).`,
       400,
       "mime_mismatch"
     );
   }
 
+  const wasPending = row.status === "PENDING";
   const { error: upsertErr } = await supabase.from("storage_objects").upsert(
     {
       object_key: input.objectKey,
@@ -93,10 +99,19 @@ export const POST = withErrorHandling<Ctx>(async (req, ctx) => {
       file_name: input.fileName,
       file_size: input.fileSize,
       mime_type: input.mimeType,
+      ...(dbStatus.providerIdColumn && rowProviderId
+        ? { storage_provider_id: rowProviderId }
+        : {}),
     },
     { onConflict: "object_key" }
   );
   if (upsertErr) throw new ApiError(`Xác nhận ảnh bìa thất bại: ${upsertErr.message}`, 500);
+
+  if (wasPending) {
+    await confirmFinalizedObjects([
+      { key: input.objectKey, fileSize: input.fileSize, storageProviderId: rowProviderId },
+    ]);
+  }
 
   const result = await setMangaCover(mangaId, input.objectKey);
   return ok(result);

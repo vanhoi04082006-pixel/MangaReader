@@ -189,6 +189,101 @@ export interface StorageStatsDto {
 export interface OrphanAuditItemDto {
   objectKey: string;
   size: number;
+  providerId?: string;
+  providerCode?: string;
+}
+
+export type StorageProviderTypeDto =
+  | "cloudflare-r2"
+  | "backblaze-b2"
+  | "amazon-s3"
+  | "s3-compatible";
+
+export type StorageProviderStatusDto =
+  | "disabled"
+  | "read_only"
+  | "error"
+  | "synchronizing"
+  | "full"
+  | "nearly_full"
+  | "warning"
+  | "healthy"
+  | "unknown";
+
+export interface StorageProviderDto {
+  id: string;
+  code: string;
+  name: string;
+  providerType: StorageProviderTypeDto;
+  bucket: string;
+  endpoint: string;
+  region: string;
+  priority: number;
+  enabled: boolean;
+  readOnly: boolean;
+  status: StorageProviderStatusDto;
+  healthStatus: "healthy" | "error" | "unknown";
+  freeQuotaBytes: number;
+  quotaBytes: number;
+  thresholdBytes: number;
+  usedBytes: number;
+  reservedBytes: number;
+  availableBytes: number;
+  usagePercent: number;
+  objectCount: number;
+  bucketBytes: number | null;
+  bucketObjectCount: number | null;
+  lastHealthCheckAt: string | null;
+  lastSyncAt: string | null;
+  credentialSource: "env" | "db";
+  /** Chỉ hiển thị dạng che (•••• + 4 ký tự cuối của access key id đã giải mã phía server). */
+  accessKeyMasked: string | null;
+  hasCredentials: boolean;
+  /** Provider seed từ env (R2/B2 trong .env) — không xóa được, chỉ tắt/sửa ngưỡng. */
+  envManaged: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StorageOverviewDto {
+  providers: StorageProviderDto[];
+  strategy: string;
+  dbMode: boolean;
+  summary: {
+    totalProviders: number;
+    activeProviders: number;
+    nearlyFullProviders: number;
+    fullProviders: number;
+    errorProviders: number;
+    disabledProviders: number;
+    totalFreeQuotaBytes: number;
+    totalQuotaBytes: number;
+    totalThresholdBytes: number;
+    totalUsedBytes: number;
+    totalReservedBytes: number;
+    totalAvailableBytes: number;
+    totalObjects: number;
+  };
+}
+
+export interface StorageMigrationDto {
+  id: string;
+  status: string;
+  sourceProviderId: string | null;
+  destProviderId: string | null;
+  totalCount: number;
+  completedCount: number;
+  failedCount: number;
+  totalBytes: number;
+  transferredBytes: number;
+  deleteSource: boolean;
+  cursor: number;
+  errors: string[];
+  createdAt: string;
+  updatedAt: string;
+  startedAt: string | null;
+  completedAt: string | null;
+  inMemory: boolean;
 }
 
 export interface PresignResponseDto {

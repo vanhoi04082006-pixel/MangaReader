@@ -3,6 +3,7 @@
 import type { LucideIcon } from "lucide-react";
 import { motion } from "framer-motion";
 import { cn } from "@/lib/utils";
+import { formatBytes } from "@/utils/format";
 
 interface StatCardProps {
   icon: LucideIcon;
@@ -74,11 +75,11 @@ export function QuotaBar({ usedBytes, quotaBytes }: QuotaBarProps) {
           )}
         />
       </div>
-      {(warning || danger) && (
+      {(warning || danger) && quotaBytes > 0 && (
         <p className={cn("text-xs", danger ? "text-destructive" : "text-amber-500")}>
           {danger
-            ? "Sắp đạt giới hạn 100GB — hãy cân nhắc dọn dẹp file không dùng."
-            : "Đã dùng hơn 80% hạn mức 100GB."}
+            ? `Sắp đạt giới hạn ${formatBytes(quotaBytes, { decimals: 0 })} — hãy cân nhắc dọn dẹp file không dùng.`
+            : `Đã dùng hơn 80% hạn mức ${formatBytes(quotaBytes, { decimals: 0 })}.`}
         </p>
       )}
     </div>

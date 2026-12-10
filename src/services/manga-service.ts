@@ -5,12 +5,12 @@
 
 import { supabase } from "@/lib/supabase";
 import { ApiError } from "@/lib/api";
-import { deleteObjects } from "@/lib/r2";
 import { ensureGenres } from "@/services/genre-service";
 import { ensureProfile } from "@/services/profile-service";
 import {
   safeDeleteObjects,
   removeMetadataIfDeleted,
+  markDeletePending,
   invalidateStorageUsageCache,
 } from "@/services/storage-service";
 import { chunkedSelectIn, chunkedUpdate, fetchAllRows } from "@/lib/postgrest-chunk";
@@ -377,17 +377,7 @@ export async function deleteManga(mangaId: string) {
   const keyList = Array.from(keys);
 
   if (keyList.length > 0) {
-    // Chunk theo ngan sach URL — key 108 ky tu, > 55 key la tran
-    await chunkedUpdate(
-      (chunk) =>
-        supabase
-          .from("storage_objects")
-          .update({ status: "DELETE_PENDING" })
-          .in("object_key", chunk)
-          .in("status", ["PENDING", "CONFIRMED"]),
-      keyList,
-      "xóa truyện: đánh dấu DELETE_PENDING"
-    );
+    await markDeletePending(keyList);
   }
 
   await supabase.from("mangas").delete().eq("id", mangaId);
@@ -437,11 +427,7 @@ export async function setMangaCover(mangaId: string, newKey: string | null) {
   if (oldKey && oldKey !== newKey) {
     const { data: stillUsed } = await supabase.from("pages").select("id").eq("object_key", oldKey).limit(1).maybeSingle();
     if (!stillUsed) {
-      await supabase
-        .from("storage_objects")
-        .update({ status: "DELETE_PENDING" })
-        .eq("object_key", oldKey)
-        .in("status", ["PENDING", "CONFIRMED"]);
+      await markDeletePending([oldKey]);
       const result = await safeDeleteObjects([oldKey]);
       await removeMetadataIfDeleted(result.removed).catch(() => undefined);
     }

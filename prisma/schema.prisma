@@ -167,7 +167,7 @@ model ReadingHistory {
 
 // ---- Metadata file tren R2 (theo doi upload & orphan cleanup) ---
 model StorageObject {
-  id          String    @id @default(uuid())
+  id                String    @id @default(uuid())
   objectKey   String    @unique
   kind        String // PAGE | COVER
   status      String    @default("PENDING") // PENDING | CONFIRMED | DELETE_PENDING
@@ -176,15 +176,83 @@ model StorageObject {
   mimeType    String?
   mangaId     String?
   chapterId   String?
+  storageProviderId String?
+  checksum    String?
+  etag        String?
   createdAt   DateTime  @default(now())
   confirmedAt DateTime?
 
-  manga   Manga?   @relation(fields: [mangaId], references: [id], onDelete: SetNull)
-  chapter Chapter? @relation(fields: [chapterId], references: [id], onDelete: SetNull)
+  manga    Manga?           @relation(fields: [mangaId], references: [id], onDelete: SetNull)
+  chapter  Chapter?         @relation(fields: [chapterId], references: [id], onDelete: SetNull)
+  provider StorageProvider? @relation(fields: [storageProviderId], references: [id], onDelete: SetNull)
 
   @@index([status, createdAt])
   @@index([mangaId])
   @@index([chapterId])
+  @@index([storageProviderId])
+}
+
+// ---- Kho luu tru (multi-storage) — dong bo voi migration 0003 ----
+model StorageProvider {
+  id                       String    @id @default(uuid())
+  code                     String    @unique
+  name                     String
+  providerType             String
+  bucketName               String
+  endpoint                 String
+  region                   String?
+  credentialSource         String    @default("env")
+  encryptedAccessKeyId     String?
+  encryptedSecretAccessKey String?
+  freeQuotaBytes           Int       @default(0)
+  quotaBytes               Int       @default(0)
+  thresholdBytes           Int       @default(0)
+  usedBytes                Int       @default(0)
+  reservedBytes            Int       @default(0)
+  bucketBytes              Int?
+  bucketObjectCount        Int?
+  objectCount              Int       @default(0)
+  priority                 Int       @default(100)
+  enabled                  Boolean   @default(true)
+  readOnly                 Boolean   @default(false)
+  healthStatus             String    @default("unknown")
+  lastHealthCheckAt        DateTime?
+  lastSyncAt               DateTime?
+  createdAt                DateTime  @default(now())
+  updatedAt                DateTime  @updatedAt
+
+  objects   StorageObject[]
+  sourceOps StorageOperation[] @relation("OperationSource")
+  destOps   StorageOperation[] @relation("OperationDest")
+
+  @@index([priority])
+}
+
+model StorageOperation {
+  id               String    @id @default(uuid())
+  type             String
+  sourceProviderId String?
+  destProviderId   String?
+  status           String    @default("PLANNED")
+  totalCount       Int       @default(0)
+  completedCount   Int       @default(0)
+  failedCount      Int       @default(0)
+  totalBytes       Int       @default(0)
+  transferredBytes Int       @default(0)
+  payloadJson      String?
+  errorDetails     String?
+  retryCount       Int       @default(0)
+  startedAt        DateTime?
+  completedAt      DateTime?
+  createdBy        String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  sourceProvider StorageProvider? @relation("OperationSource", fields: [sourceProviderId], references: [id], onDelete: SetNull)
+  destProvider   StorageProvider? @relation("OperationDest", fields: [destProviderId], references: [id], onDelete: SetNull)
+
+  @@index([type, createdAt])
+  @@index([status])
 }
 
 // ---- Rate limit (DB-backed fixed window, han che brute force) ---
