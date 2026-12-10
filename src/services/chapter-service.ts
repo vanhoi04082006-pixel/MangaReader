@@ -6,14 +6,20 @@
 
 import { supabase } from "@/lib/supabase";
 import { ApiError } from "@/lib/api";
-import { deleteObjects, presignGetMany, headObject } from "@/lib/r2";
+import {
+  confirmFinalizedObjects,
+  headForKey,
+  presignGetManyForKeys,
+} from "@/lib/storage/manager";
+import { getDbModeStatus, stripProviderPrefix } from "@/lib/storage/registry";
 import { getChapterOrder } from "@/services/manga-service";
 import {
   safeDeleteObjects,
   removeMetadataIfDeleted,
+  markDeletePending,
   invalidateStorageUsageCache,
 } from "@/services/storage-service";
-import { chunkKeysForUrl, chunkedSelectIn, chunkedUpdate, fetchAllRows } from "@/lib/postgrest-chunk";
+import { chunkKeysForUrl, chunkedSelectIn, fetchAllRows } from "@/lib/postgrest-chunk";
 import { MAX_FILE_SIZE } from "@/schemas";
 import type { ChapterCreateInput, ChapterUpdateInput, PagesFinalizeInput } from "@/schemas";
 import type { ChapterDto, ReaderPayloadDto, PageDto, Paginated } from "@/types";
@@ -164,16 +170,7 @@ export async function deleteChapter(chapterId: string) {
   const keys = pageRows.map((p) => p.object_key);
 
   if (keys.length > 0) {
-    await chunkedUpdate(
-      (chunk) =>
-        supabase
-          .from("storage_objects")
-          .update({ status: "DELETE_PENDING" })
-          .in("object_key", chunk)
-          .in("status", ["PENDING", "CONFIRMED"]),
-      keys,
-      "đánh dấu DELETE_PENDING (xóa chương)"
-    );
+    await markDeletePending(keys);
   }
 
   await supabase.from("chapters").delete().eq("id", chapterId);
@@ -218,8 +215,8 @@ export async function listPages(chapterId: string): Promise<PageDto[]> {
   }));
 }
 
-async function verifyObjectsInR2(
-  pages: Array<{ objectKey: string; fileSize: number; mimeType: string }>,
+async function verifyObjectsInStorage(
+  pages: Array<{ objectKey: string; fileSize: number; mimeType: string; storageProviderId?: string | null }>,
   expectedPrefix: string
 ): Promise<string[]> {
   const problems: string[] = [];
@@ -229,13 +226,13 @@ async function verifyObjectsInR2(
     while (queue.length > 0) {
       const p = queue.shift();
       if (!p) break;
-      const head = await headObject(p.objectKey);
+      const head = await headForKey(p.objectKey, p.storageProviderId ?? null);
       if (!head) {
-        problems.push(`${p.objectKey}: không tồn tại trên R2 (upload chưa hoàn tất?)`);
+        problems.push(`${p.objectKey}: không tồn tại trên kho lưu trữ (upload chưa hoàn tất?)`);
         continue;
       }
       if (head.contentLength !== p.fileSize) {
-        problems.push(`${p.objectKey}: kích thước trên R2 (${head.contentLength}B) khác khai báo (${p.fileSize}B)`);
+        problems.push(`${p.objectKey}: kích thước trên kho lưu trữ (${head.contentLength}B) khác khai báo (${p.fileSize}B)`);
         continue;
       }
       if (head.contentLength > MAX_FILE_SIZE) {
@@ -244,9 +241,9 @@ async function verifyObjectsInR2(
       }
       const normalize = (m?: string | null) => (m === "image/jpg" ? "image/jpeg" : m ?? "");
       if (normalize(head.contentType) !== normalize(p.mimeType)) {
-        problems.push(`${p.objectKey}: Content-Type trên R2 (${head.contentType ?? "?"}) khác khai báo (${p.mimeType})`);
+        problems.push(`${p.objectKey}: Content-Type trên kho lưu trữ (${head.contentType ?? "?"}) khác khai báo (${p.mimeType})`);
       }
-      if (!p.objectKey.startsWith(expectedPrefix)) {
+      if (!stripProviderPrefix(p.objectKey).startsWith(expectedPrefix)) {
         problems.push(`${p.objectKey}: không thuộc namespace ${expectedPrefix}`);
       }
     }
@@ -269,11 +266,15 @@ export async function finalizePages(input: PagesFinalizeInput) {
 
   // B1: Verify metadata — CHUNK theo ngan sach URL (object key ~108 ky
   // tu; 3000 key = URL ~300KB se bi PostgREST tu choi)
+  const dbStatus = await getDbModeStatus();
+  const storageCols = dbStatus.providerIdColumn
+    ? "object_key, kind, status, manga_id, chapter_id, file_size, mime_type, storage_provider_id"
+    : "object_key, kind, status, manga_id, chapter_id, file_size, mime_type";
   const storageRows = await chunkedSelectIn<any>(
     "storage_objects",
     "object_key",
     input.pages.map((p) => p.objectKey),
-    "object_key, kind, status, manga_id, chapter_id, file_size, mime_type",
+    storageCols,
     "finalize: đối chiếu storage_objects"
   );
 
@@ -303,7 +304,7 @@ export async function finalizePages(input: PagesFinalizeInput) {
     if (row.mime_type && row.mime_type !== p.mimeType) {
       problems.push(`${p.objectKey}: mime đăng ký (${row.mime_type}) khác gửi lên (${p.mimeType})`);
     }
-    if (!p.objectKey.startsWith(expectedPrefix)) {
+    if (!stripProviderPrefix(p.objectKey).startsWith(expectedPrefix)) {
       problems.push(`${p.objectKey}: không thuộc namespace ${expectedPrefix}`);
     }
   }
@@ -315,14 +316,19 @@ export async function finalizePages(input: PagesFinalizeInput) {
     );
   }
 
-  // B2: Verify R2
-  const r2Problems = await verifyObjectsInR2(
-    input.pages.map((p) => ({ objectKey: p.objectKey, fileSize: p.fileSize, mimeType: p.mimeType })),
+  // B2: Verify tren dung kho cua tung object
+  const storageProblems = await verifyObjectsInStorage(
+    input.pages.map((p) => ({
+      objectKey: p.objectKey,
+      fileSize: p.fileSize,
+      mimeType: p.mimeType,
+      storageProviderId: rowMap.get(p.objectKey)?.storage_provider_id ?? null,
+    })),
     expectedPrefix
   );
-  if (r2Problems.length > 0) {
+  if (storageProblems.length > 0) {
     throw new ApiError(
-      `Không xác minh được object trên R2: ${r2Problems.slice(0, 5).join("; ")}${r2Problems.length > 5 ? " ..." : ""}`,
+      `Không xác minh được object trên kho lưu trữ: ${storageProblems.slice(0, 5).join("; ")}${storageProblems.length > 5 ? " ..." : ""}`,
       400,
       "r2_verify_failed"
     );
@@ -405,6 +411,18 @@ export async function finalizePages(input: PagesFinalizeInput) {
     }
   }
 
+  // Confirm dung luong theo kho: chi object co trang thai truoc finalize la PENDING
+  // (finalize lai object CONFIRMED khong duoc cong dem dung luong lan 2)
+  await confirmFinalizedObjects(
+    input.pages
+      .filter((p) => rowMap.get(p.objectKey)?.status === "PENDING")
+      .map((p) => ({
+        key: p.objectKey,
+        fileSize: p.fileSize,
+        storageProviderId: rowMap.get(p.objectKey)?.storage_provider_id ?? null,
+      }))
+  );
+
   const { count: totalCount } = await supabase
     .from("pages")
     .select("*", { count: "exact", head: true })
@@ -426,16 +444,7 @@ export async function finalizePages(input: PagesFinalizeInput) {
     const refSet = new Set(stillReferenced.map((r) => r.object_key));
     const toDelete = candidates.filter((k) => !refSet.has(k));
     if (toDelete.length > 0) {
-      await chunkedUpdate(
-        (chunk) =>
-          supabase
-            .from("storage_objects")
-            .update({ status: "DELETE_PENDING" })
-            .in("object_key", chunk)
-            .in("status", ["PENDING", "CONFIRMED"]),
-        toDelete,
-        "finalize: đánh dấu DELETE_PENDING"
-      );
+      await markDeletePending(toDelete);
       const result = await safeDeleteObjects(toDelete);
       await removeMetadataIfDeleted(result.removed).catch(() => undefined);
       if (result.pending.length > 0) {
@@ -461,11 +470,7 @@ export async function deletePage(pageId: string) {
     .maybeSingle();
   if (!page) throw new ApiError("Không tìm thấy trang.", 404, "not_found");
 
-  await supabase
-    .from("storage_objects")
-    .update({ status: "DELETE_PENDING" })
-    .eq("object_key", page.object_key)
-    .in("status", ["PENDING", "CONFIRMED"]);
+  await markDeletePending([page.object_key]);
 
   await supabase.from("pages").delete().eq("id", pageId);
 
@@ -498,16 +503,7 @@ export async function clearPages(chapterId: string) {
   const keys = pageRows.map((p) => p.object_key);
 
   if (keys.length > 0) {
-    await chunkedUpdate(
-      (chunk) =>
-        supabase
-          .from("storage_objects")
-          .update({ status: "DELETE_PENDING" })
-          .in("object_key", chunk)
-          .in("status", ["PENDING", "CONFIRMED"]),
-      keys,
-      "xóa sạch: đánh dấu DELETE_PENDING"
-    );
+    await markDeletePending(keys);
   }
 
   await supabase.from("pages").delete().eq("chapter_id", chapterId);
@@ -554,7 +550,7 @@ export async function getReaderPayload(
   ]);
 
   const pages = pagesRows;
-  const urls = await presignGetMany(pages.map((p: any) => p.object_key));
+  const urls = await presignGetManyForKeys(pages.map((p: any) => ({ key: p.object_key })));
 
   const idx = order.findIndex((c) => c.id === chapterId);
   const prev = idx > 0 ? order[idx - 1] : null;

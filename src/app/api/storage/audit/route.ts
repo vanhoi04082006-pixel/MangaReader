@@ -12,6 +12,7 @@ export const dynamic = "force-dynamic";
 const auditQuerySchema = z.object({
   continuationToken: z.string().max(1000).optional(),
   maxAgeHours: z.coerce.number().int().min(1).max(720).optional(),
+  providerId: z.string().max(128).optional(),
 });
 
 export const GET = withErrorHandling(async (req: NextRequest) => {
@@ -26,8 +27,8 @@ export const GET = withErrorHandling(async (req: NextRequest) => {
     );
   }
 
-  const { continuationToken, maxAgeHours } = parseQuery(req, auditQuerySchema);
-  const result = await auditStoragePage({ continuationToken, maxAgeHours });
+  const { continuationToken, maxAgeHours, providerId } = parseQuery(req, auditQuerySchema);
+  const result = await auditStoragePage({ continuationToken, maxAgeHours, providerId });
   return ok(result);
 }) as unknown as (req: NextRequest) => Promise<NextResponse>;
 

@@ -121,4 +121,7 @@ export const RATE_LIMITS = {
   // 60/gio cho phep ~5 lan quet day du moi gio — van bao ve DB.
   audit: { limit: 60, windowMs: 60 * 60 * 1000 },
   write: { limit: 300, windowMs: 10 * 60 * 1000 },
+  // Storage Admin: them/sua/xoa kho, test-connection, dong bo — it nhung quyen cao
+  storageAdmin: { limit: 60, windowMs: 60 * 1000 },
+  storageTest: { limit: 30, windowMs: 60 * 1000 },
 } as const;

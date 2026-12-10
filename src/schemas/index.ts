@@ -74,6 +74,8 @@ export const presignSchema = z.object({
     .positive("Kích thước file không hợp lệ")
     .max(MAX_FILE_SIZE, "Mỗi ảnh tối đa 100MB"),
   pageNumber: z.number().int().min(1).max(100000).optional().nullable(),
+  /** Manual storage selection: bat buoc dung kho nay (id hoac code). Bo trong = dung strategy mac dinh. */
+  storageProviderId: z.string().trim().min(1).max(128).optional().nullable(),
 });
 
 /**
@@ -96,6 +98,8 @@ export const presignBatchSchema = z.object({
   mangaId: z.uuid("ID truyện không hợp lệ"),
   chapterId: z.uuid("ID chương không hợp lệ").optional().nullable(),
   items: z.array(presignBatchItemSchema).min(1, "Không có file nào để cấp URL").max(100),
+  /** Manual storage selection cho ca batch. */
+  storageProviderId: z.string().trim().min(1).max(128).optional().nullable(),
 });
 
 export const pageMetaSchema = z.object({

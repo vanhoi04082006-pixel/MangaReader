@@ -18,14 +18,27 @@
 // =============================================================
 
 import { supabase } from "@/lib/supabase";
-import { deleteObjects, listObjectsPage } from "@/lib/r2";
-import { getEnv } from "@/lib/env";
+import { ApiError } from "@/lib/api";
+import {
+  applyDeletedObjectsCounters,
+  deleteObjectsGrouped,
+  getTotalThresholdBytes,
+  listProvidersWithUsage,
+} from "@/lib/storage/manager";
+import {
+  defaultProvider,
+  getAdapter,
+  getDbModeStatus,
+  getProviderByIdOrCode,
+  listProviders,
+} from "@/lib/storage/registry";
 import {
   URL_BUDGET_CHARS,
   chunkKeysForUrl,
   unwrap,
   chunkedSelectIn,
   chunkedDelete,
+  chunkedUpdate,
   fetchAllRows,
 } from "@/lib/postgrest-chunk";
 import {
@@ -61,11 +74,13 @@ export interface SafeDeleteResult {
 
 export async function safeDeleteObjects(keys: string[]): Promise<SafeDeleteResult> {
   if (keys.length === 0) return { removed: [], pending: [] };
-  let res: Awaited<ReturnType<typeof deleteObjects>>;
+  let res: Awaited<ReturnType<typeof deleteObjectsGrouped>>;
   try {
-    res = await deleteObjects(keys);
+    // Multi-storage: moi key duoc xoa tren dung kho chua no
+    // (provider_id trong DB > prefix key > kho mac dinh).
+    res = await deleteObjectsGrouped(keys);
   } catch (err) {
-    console.error("[storage-service] R2 delete batch failed:", err);
+    console.error("[storage-service] storage delete batch failed:", err);
     return { removed: [], pending: keys.map((key) => ({ key, reason: "r2_batch_error" })) };
   }
   const removed = new Set(res.deletedKeys);
@@ -82,6 +97,62 @@ export async function safeDeleteObjects(keys: string[]): Promise<SafeDeleteResul
     pending.push({ key, reason: "unconfirmed" });
   }
   return { removed: [...removed], pending };
+}
+
+interface StorageObjectSnapshot {
+  key: string;
+  status: string;
+  fileSize: number;
+  storageProviderId?: string | null;
+}
+
+async function snapshotObjects(keys: string[]): Promise<StorageObjectSnapshot[]> {
+  if (keys.length === 0) return [];
+  const status = await getDbModeStatus();
+  const cols = status.providerIdColumn
+    ? "object_key, status, file_size, storage_provider_id"
+    : "object_key, status, file_size";
+  const rows = await chunkedSelectIn<any>(
+    "storage_objects",
+    "object_key",
+    keys,
+    cols,
+    "đọc snapshot objects trước khi đổi trạng thái"
+  );
+  return (rows ?? []).map((r: any) => ({
+    key: r.object_key,
+    status: r.status,
+    fileSize: Number(r.file_size ?? 0) || 0,
+    storageProviderId: r.storage_provider_id ?? null,
+  }));
+}
+
+/**
+ * Danh dau DELETE_PENDING + dieu chinh counters tai thoi diem danh dau
+ * (CONFIRMED -> used tru; PENDING -> reserved tru).
+ * Snapshot doc TRUOC khi update; object da DELETE_PENDING tu truoc se
+ * khong bi tru lan 2 (status snapshot khong nam trong 2 trang thai tren).
+ * Dung ham nay thay cho chunkedUpdate DELETE_PENDING roi rai khap service.
+ */
+export async function markDeletePending(keys: string[]): Promise<void> {
+  if (keys.length === 0) return;
+  const snapshots = await snapshotObjects(keys);
+  await chunkedUpdate(
+    (chunk) =>
+      supabase
+        .from("storage_objects")
+        .update({ status: "DELETE_PENDING" })
+        .in("object_key", chunk)
+        .in("status", ["PENDING", "CONFIRMED"]),
+    keys,
+    "đánh dấu DELETE_PENDING"
+  );
+  await applyDeletedObjectsCounters(
+    snapshots
+      .filter((s) => s.status === "CONFIRMED" || s.status === "PENDING")
+      .map((s) => ({ key: s.key, status: s.status, fileSize: s.fileSize, storageProviderId: s.storageProviderId }))
+  );
+  invalidateStorageUsageCache();
 }
 
 /** Xoa metadata theo DANH SACH key da duoc R2 xac nhan — chunk theo ngan sach URL. */
@@ -137,16 +208,17 @@ export function invalidateStorageUsageCache(): void {
 }
 
 /**
- * So lieu quota cho presign (single va batch): CONFIRMED + PENDING tuoi
- * (< 24h) + bytes sap them. Dung cache 60s — re chu khong scan DB
- * moi request presign (cu scan toan bo bang cho MOI lan cap 1 URL).
+ * @deprecated Chi con dung cho tuong thich nguoc (presign da chuyen sang
+ * acquireUploadSlot cua StorageManager). Tong dung luong cua TAT CA kho
+ * dang bat + bytes sap them, so voi tong nguong chan cua cac kho.
+ * Khong con han muc 100GB hardcode.
  */
 export async function getQuotaUsageBytes(addBytes = 0): Promise<{ usedBytes: number; quotaBytes: number }> {
-  const env = getEnv();
-  const usage = await getStorageUsageCached(24 * 3600 * 1000);
+  const providers = await listProvidersWithUsage();
+  const used = providers.reduce((s, p) => s + p.usedBytes + p.reservedBytes, 0);
   return {
-    usedBytes: usage.confirmedBytes + usage.freshPendingBytes + addBytes,
-    quotaBytes: env.storageQuotaBytes,
+    usedBytes: used + addBytes,
+    quotaBytes: await getTotalThresholdBytes(),
   };
 }
 
@@ -240,7 +312,7 @@ export async function getStorageStats(): Promise<StorageStatsDto> {
     // Tong dung luong dang dung = SUM(file_size) WHERE status='CONFIRMED' — duoc (phan trang, khong bi cat)
     totalBytes: usage.confirmedBytes,
     totalFiles: usage.confirmedFiles,
-    quotaBytes: 100 * 1024 * 1024 * 1024, // route ghi de bang env STORAGE_QUOTA_GB
+    quotaBytes: await getTotalThresholdBytes(), // tong nguong chan cua cac kho dang bat (khong con 100GB hardcode)
     mangaCount,
     chapterCount,
     pageCount,
@@ -263,6 +335,8 @@ export interface AuditPageResult {
   scanned: number;
   truncated: boolean;
   nextToken?: string;
+  providerId?: string;
+  providerCode?: string;
 }
 
 const AUDIT_PAGE_SIZE = 1000;
@@ -270,14 +344,29 @@ const AUDIT_PAGE_SIZE = 1000;
 export async function auditStoragePage(opts: {
   continuationToken?: string;
   maxAgeHours?: number;
+  providerId?: string;
 }): Promise<AuditPageResult> {
   const maxAgeMs = (opts.maxAgeHours ?? 24) * 3600 * 1000;
   const staleCutoffMs = Date.now() - maxAgeMs;
 
-  const page = await listObjectsPage({
+  const providers = await listProviders();
+  const provider =
+    (opts.providerId ? await getProviderByIdOrCode(opts.providerId) : null) ??
+    defaultProvider(providers);
+  if (!provider) {
+    throw new ApiError("Chưa cấu hình kho lưu trữ nào để quét.", 500, "no_provider");
+  }
+  const adapter = await getAdapter(provider);
+  const pageRaw = await adapter.listObjectsPage({
     continuationToken: opts.continuationToken,
     maxKeys: AUDIT_PAGE_SIZE,
   });
+  const page = {
+    keys: pageRaw.keys,
+    sizes: pageRaw.sizes,
+    truncated: pageRaw.truncated,
+    continuationToken: pageRaw.continuationToken,
+  };
   if (page.keys.length === 0) {
     return { items: [], scanned: 0, truncated: page.truncated, nextToken: page.continuationToken };
   }
@@ -308,10 +397,12 @@ export async function auditStoragePage(opts: {
   const orphans = classifyOrphans(page.keys, page.sizes, { pageKeys, coverKeys, rows: rowsMap }, staleCutoffMs);
 
   return {
-    items: orphans,
+    items: orphans.map((o) => ({ ...o, providerId: provider.id, providerCode: provider.code })),
     scanned: page.keys.length,
     truncated: page.truncated,
     nextToken: page.continuationToken,
+    providerId: provider.id,
+    providerCode: provider.code,
   };
 }
 
@@ -324,11 +415,15 @@ export async function cleanupPendingObjects(opts: {
   dryRun: boolean;
 }): Promise<{ candidates: number; deleted: number; keys: string[]; retryNeeded: number }> {
   const cutoff = new Date(Date.now() - opts.maxAgeHours * 3600 * 1000).toISOString();
-  const stale = await fetchAllRows<{ object_key: string }>(
+  const dbStatus = await getDbModeStatus();
+  const staleCols = dbStatus.providerIdColumn
+    ? "object_key, file_size, storage_provider_id"
+    : "object_key, file_size";
+  const stale = await fetchAllRows<any>(
     (from, to) =>
       supabase
         .from("storage_objects")
-        .select("object_key")
+        .select(staleCols)
         .eq("status", "PENDING")
         .lt("created_at", cutoff)
         .order("object_key", { ascending: true })
@@ -336,13 +431,27 @@ export async function cleanupPendingObjects(opts: {
     "đọc PENDING quá hạn"
   );
 
-  const keys = (stale ?? []).map((s) => s.object_key);
+  const keys = (stale ?? []).map((s: any) => s.object_key);
   if (opts.dryRun || keys.length === 0) {
     return { candidates: keys.length, deleted: 0, keys, retryNeeded: 0 };
   }
 
   const result = await safeDeleteObjects(keys);
   const removedCount = await removeMetadataIfDeleted(result.removed);
+  // NHA reserved cho cac PENDING da xoa metadata (truoc day reserved khong duoc nha o duong nay)
+  if (result.removed.length > 0) {
+    const removedSet = new Set(result.removed);
+    await applyDeletedObjectsCounters(
+      (stale ?? [])
+        .filter((s: any) => removedSet.has(s.object_key))
+        .map((s: any) => ({
+          key: s.object_key,
+          status: "PENDING",
+          fileSize: Number(s.file_size ?? 0) || 0,
+          storageProviderId: s.storage_provider_id ?? null,
+        }))
+    );
+  }
   invalidateStorageUsageCache();
 
   return {
@@ -406,11 +515,15 @@ export async function cleanupOrphanKeys(keys: string[], dryRun: boolean, maxAgeH
     return { candidates: 0, deleted: 0, skippedReferenced: [], skippedActivePending: [], retryNeeded: 0, errors: [] };
   }
 
+  const dbStatus = await getDbModeStatus();
+  const storageCols = dbStatus.providerIdColumn
+    ? "object_key, status, created_at, file_size, storage_provider_id"
+    : "object_key, status, created_at, file_size";
   const [pageRefs, coverRefs, storageRows] = await Promise.all([
     chunkedSelectIn<{ object_key: string }>("pages", "object_key", keys, "object_key", "cleanup keys: đối chiếu pages"),
     chunkedSelectIn<{ cover_image_key: string | null }>("mangas", "cover_image_key", keys, "cover_image_key", "cleanup keys: đối chiếu covers"),
-    chunkedSelectIn<{ object_key: string; status: string; created_at: string | null }>(
-      "storage_objects", "object_key", keys, "object_key, status, created_at", "cleanup keys: đối chiếu storage_objects"
+    chunkedSelectIn<any>(
+      "storage_objects", "object_key", keys, storageCols, "cleanup keys: đối chiếu storage_objects"
     ),
   ]);
 
@@ -442,6 +555,21 @@ export async function cleanupOrphanKeys(keys: string[], dryRun: boolean, maxAgeH
 
   const result = await safeDeleteObjects(safeKeys);
   const removedCount = await removeMetadataIfDeleted(result.removed);
+  if (result.removed.length > 0) {
+    const byKey = new Map((storageRows ?? []).map((r: any) => [r.object_key, r]));
+    await applyDeletedObjectsCounters(
+      result.removed
+        .map((k) => byKey.get(k))
+        .filter(Boolean)
+        .filter((r: any) => r.status === "CONFIRMED" || r.status === "PENDING")
+        .map((r: any) => ({
+          key: r.object_key,
+          status: r.status,
+          fileSize: Number(r.file_size ?? 0) || 0,
+          storageProviderId: r.storage_provider_id ?? null,
+        }))
+    );
+  }
   invalidateStorageUsageCache();
 
   return {

@@ -1,13 +1,18 @@
 // POST /api/mangas/:id/cover/from-page — dat anh bia tu 1 trang cua truyen
-//
-// GUARD (pass 4): setMangaCover thay bia cu bang object moi thi
-// safe-delete object bia CU tren R2 — PHA HOI du lieu thuc cho du endpoint
-// dung POST -> Strict Session Guard (xac minh session truc tiep, khong cache 90s).
+// Copy server-side trong CUNG kho voi trang nguon (khong di chuyen kho).
 import { NextRequest, NextResponse } from "next/server";
 import { ok, requireAdminDestructive, parseBody, fail, withErrorHandling, ApiError } from "@/lib/api";
 import { setCoverFromPageSchema } from "@/schemas";
 import { supabase } from "@/lib/supabase";
-import { copyObject, coverObjectKey, extFromMime } from "@/lib/r2";
+import { coverObjectKey, extFromMime } from "@/lib/r2";
+import { adjustUsedByKey, copyBetween } from "@/lib/storage/manager";
+import {
+  getDbModeStatus,
+  listProviders,
+  resolveProviderForKey,
+  stripProviderPrefix,
+  withProviderPrefix,
+} from "@/lib/storage/registry";
 import { setMangaCover } from "@/services/manga-service";
 
 export const runtime = "nodejs";
@@ -16,7 +21,6 @@ export const dynamic = "force-dynamic";
 type Ctx = { params: Promise<{ id: string }> };
 
 export const POST = withErrorHandling<Ctx>(async (req, ctx) => {
-  // setMangaCover co safe-delete object bia cu tren R2 -> PHA HOI (pass 4).
   await requireAdminDestructive(req);
   const { id: mangaId } = await ctx.params;
   const { pageId } = await parseBody(req, setCoverFromPageSchema);
@@ -28,7 +32,6 @@ export const POST = withErrorHandling<Ctx>(async (req, ctx) => {
     .maybeSingle();
   if (!page) return fail("Trang không thuộc truyện này.", 404, "not_found");
 
-  // Trang phai thuoc truyen nay (pages -> chapters -> manga_id)
   const { data: chapter } = await supabase
     .from("chapters")
     .select("manga_id")
@@ -38,9 +41,38 @@ export const POST = withErrorHandling<Ctx>(async (req, ctx) => {
     return fail("Trang không thuộc truyện này.", 404, "not_found");
   }
 
+  // Provider cua trang nguon (de copy cung kho + gan attribution dung)
+  const dbStatus = await getDbModeStatus();
+  const srcCols = dbStatus.providerIdColumn
+    ? "object_key, storage_provider_id"
+    : "object_key";
+  const { data: srcRow } = await supabase
+    .from("storage_objects")
+    .select(srcCols)
+    .eq("object_key", page.object_key)
+    .maybeSingle();
+  const srcProviderId = (srcRow as { storage_provider_id?: string | null } | null)
+    ?.storage_provider_id ?? null;
+  const providers = await listProviders();
+  const srcProvider = resolveProviderForKey(providers, page.object_key, srcProviderId);
+  const defaultCode =
+    [...providers].sort((a, b) => a.priority - b.priority).find((p) => p.enabled)?.code ??
+    [...providers].sort((a, b) => a.priority - b.priority)[0]?.code;
+
   const ext = extFromMime(page.mime_type) ?? "jpg";
-  const newKey = coverObjectKey(mangaId, ext);
-  await copyObject(page.object_key, newKey, page.mime_type);
+  const baseKey = coverObjectKey(mangaId, ext);
+  const newKey =
+    dbStatus.dbMode || !srcProvider || srcProvider.code === defaultCode
+      ? stripProviderPrefix(baseKey)
+      : withProviderPrefix(srcProvider.code, baseKey);
+
+  await copyBetween({
+    srcKey: page.object_key,
+    srcProviderId,
+    destKey: newKey,
+    destProviderId: srcProvider?.id ?? null,
+    contentType: page.mime_type,
+  });
 
   const { error: insertErr } = await supabase.from("storage_objects").insert({
     object_key: newKey,
@@ -52,8 +84,14 @@ export const POST = withErrorHandling<Ctx>(async (req, ctx) => {
     file_name: page.file_name,
     file_size: Number(page.file_size),
     mime_type: page.mime_type,
+    ...(dbStatus.providerIdColumn && srcProvider?.source === "db"
+      ? { storage_provider_id: srcProvider.id }
+      : {}),
   });
   if (insertErr) throw new ApiError(`Tạo metadata ảnh bìa thất bại: ${insertErr.message}`, 500);
+
+  // Object CONFIRMED moi (copy server-side, chua tung reserve) -> cong used tuong ung
+  await adjustUsedByKey(newKey, srcProvider?.id ?? srcProviderId, Number(page.file_size) || 0);
 
   const result = await setMangaCover(mangaId, newKey);
   return ok(result);

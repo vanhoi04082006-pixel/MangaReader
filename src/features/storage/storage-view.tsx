@@ -19,7 +19,9 @@ import { Progress } from "@/components/ui/progress";
 import { EmptyState, ErrorState } from "@/components/common/states";
 import { StatCard, QuotaBar } from "@/components/common/stat-card";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
-import { useStorageStats, toastMutationError } from "@/hooks/queries";
+import { useStorageStats, useStorageProviders, toastMutationError } from "@/hooks/queries";
+import { StorageProvidersSection } from "@/features/storage/storage-providers-section";
+import { StorageMigrationSection } from "@/features/storage/storage-migration-section";
 import { api, ApiClientError } from "@/lib/client/api";
 import { navigate } from "@/lib/client/hash-router";
 import type { OrphanAuditItemDto } from "@/types";
@@ -52,28 +54,39 @@ export function StorageView() {
   const [pendingPreview, setPendingPreview] = useState<CleanupPreview | null>(null);
   const [failedPreview, setFailedPreview] = useState<CleanupPreview | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [migrationSourcePreset, setMigrationSourcePreset] = useState<string | undefined>(undefined);
+  const { data: overview } = useStorageProviders();
 
   // ---------------- Audit (quet R2 <-> DB) ----------------
 
   const runAudit = async () => {
     setAudit({ running: true, scanned: 0, orphans: [], done: false, error: undefined });
     try {
-      let token: string | undefined = undefined;
+      // Quet tung kho dang bat (multi-storage); khong lay duoc danh sach kho thi quet kho mac dinh
+      const providerIds: Array<string | undefined> =
+        overview?.providers?.filter((p) => p.enabled).map((p) => p.id) ?? [];
+      if (providerIds.length === 0) providerIds.push(undefined);
       let scanned = 0;
       const orphans: OrphanAuditItemDto[] = [];
-      for (let i = 0; i < MAX_PAGES; i++) {
-        const url = `/api/storage/audit${token ? `?continuationToken=${encodeURIComponent(token)}` : ""}`;
-        const page = await api.get<{
-          items: OrphanAuditItemDto[];
-          scanned: number;
-          truncated: boolean;
-          nextToken?: string;
-        }>(url);
-        scanned += page.scanned;
-        orphans.push(...page.items);
-        setAudit({ running: true, scanned, orphans: [...orphans], done: false });
-        if (!page.truncated || !page.nextToken) break;
-        token = page.nextToken;
+      for (const pid of providerIds) {
+        let token: string | undefined = undefined;
+        for (let i = 0; i < MAX_PAGES; i++) {
+          const params = new URLSearchParams();
+          if (token) params.set("continuationToken", token);
+          if (pid) params.set("providerId", pid);
+          const qs = params.toString();
+          const page = await api.get<{
+            items: OrphanAuditItemDto[];
+            scanned: number;
+            truncated: boolean;
+            nextToken?: string;
+          }>(`/api/storage/audit${qs ? `?${qs}` : ""}`);
+          scanned += page.scanned;
+          orphans.push(...page.items);
+          setAudit({ running: true, scanned, orphans: [...orphans], done: false });
+          if (!page.truncated || !page.nextToken) break;
+          token = page.nextToken;
+        }
       }
       setAudit({ running: false, scanned, orphans, done: true });
       if (orphans.length === 0) {
@@ -120,7 +133,7 @@ export function StorageView() {
       if (skipped > 0) {
         toast.warning(`Đã xóa ${res.deleted} file; bỏ qua ${skipped} file vẫn được tham chiếu/đang upload.`);
       } else {
-        toast.success(`Đã xóa ${res.deleted} file mồ côi khỏi R2.`);
+        toast.success(`Đã xóa ${res.deleted} file mồ côi khỏi kho lưu trữ.`);
       }
       setAudit({ running: false, scanned: audit.scanned, orphans: [], done: true });
       void refetch();
@@ -194,9 +207,20 @@ export function StorageView() {
       <div>
         <h1 className="text-2xl font-extrabold tracking-tight">Quản lý lưu trữ</h1>
         <p className="mt-0.5 text-sm text-muted-foreground">
-          Thống kê dung lượng Cloudflare R2 và dọn dẹp file không còn sử dụng
+          Quản lý nhiều kho lưu trữ, thống kê dung lượng và dọn dẹp file không còn sử dụng
         </p>
       </div>
+
+      <StorageProvidersSection
+        onMigrateFrom={(id) => {
+          setMigrationSourcePreset(id);
+          document
+            .getElementById("storage-migration")
+            ?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }}
+      />
+
+      <StorageMigrationSection sourcePreset={migrationSourcePreset} />
 
       {isError ? (
         <ErrorState
@@ -214,7 +238,7 @@ export function StorageView() {
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
             <StatCard icon={HardDrive} label="Đã dùng" value={formatBytes(data.totalBytes)} sub={`Hạn mức ${formatBytes(data.quotaBytes, { decimals: 0 })}`} accent="amber" />
             <StatCard icon={FileImage} label="Tổng số file" value={formatNumber(data.totalFiles)} sub={`${data.pendingObjects} đang chờ`} />
-            <StatCard icon={FileWarning} label="File mồ côi R2" value={audit.done ? formatNumber(audit.orphans.length) : "—"} sub={audit.done ? (audit.error ? "Lỗi quét" : formatBytes(orphanBytes)) : "Chạy quét để kiểm tra"} accent="violet" />
+            <StatCard icon={FileWarning} label="File mồ côi" value={audit.done ? formatNumber(audit.orphans.length) : "—"} sub={audit.done ? (audit.error ? "Lỗi quét" : formatBytes(orphanBytes)) : "Chạy quét để kiểm tra"} accent="violet" />
             <StatCard icon={RefreshCw} label="Truyện / Chương" value={`${formatNumber(data.mangaCount)} / ${formatNumber(data.chapterCount)}`} sub={`${formatNumber(data.pageCount)} trang`} accent="emerald" />
           </div>
 
@@ -262,7 +286,7 @@ export function StorageView() {
                   Kiểm tra file mồ côi
                 </h2>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  Quét toàn bộ object trên R2, so khớp từng object với database (quét theo trang, an toàn URL).
+                  Quét toàn bộ object trên từng kho lưu trữ, so khớp với database (quét theo trang, an toàn URL).
                 </p>
               </div>
               <Button
@@ -497,7 +521,7 @@ export function StorageView() {
         open={confirmCleanOrphans}
         onOpenChange={setConfirmCleanOrphans}
         title={`Xóa ${audit.orphans.length} file mồ côi?`}
-        description={`${formatBytes(orphanBytes)} sẽ bị xóa vĩnh viễn khỏi Cloudflare R2. Các file này không còn được trang/chapter nào tham chiếu trong database (hệ thống sẽ kiểm tra lại lần nữa trước khi xóa).`}
+        description={`${formatBytes(orphanBytes)} sẽ bị xóa vĩnh viễn khỏi kho lưu trữ chứa chúng. Các file này không còn được trang/chapter nào tham chiếu trong database (hệ thống sẽ kiểm tra lại lần nữa trước khi xóa).`}
         confirmLabel="Xóa vĩnh viễn"
         destructive
         onConfirm={cleanOrphans}

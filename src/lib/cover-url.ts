@@ -1,9 +1,10 @@
 // =============================================================
-// Cover URL helper: sinh presigned GET cho anh bia
-// (URL co han — luon sinh moi tai thoi diem tra ve response)
+// Cover URL helper: sinh presigned GET cho anh bia dung kho cua
+// tung object (provider_id trong DB > prefix key > mac dinh),
+// URL co han — luon sinh moi tai thoi diem tra ve response.
 // =============================================================
 
-import { presignGetMany } from "@/lib/r2";
+import { presignGetManyForKeys } from "@/lib/storage/manager";
 
 export async function attachCoverUrls<T extends { coverImageKey: string | null }>(
   items: T[]
@@ -14,7 +15,7 @@ export async function attachCoverUrls<T extends { coverImageKey: string | null }
   if (keys.length === 0) {
     return items.map((i) => ({ ...i, coverUrl: null }));
   }
-  const urls = await presignGetMany(keys);
+  const urls = await presignGetManyForKeys(keys.map((k) => ({ key: k })));
   const urlMap = new Map(keys.map((k, i) => [k, urls[i]]));
   return items.map((i) => ({ ...i, coverUrl: i.coverImageKey ? urlMap.get(i.coverImageKey) ?? null : null }));
 }
