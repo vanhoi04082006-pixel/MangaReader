@@ -2,7 +2,7 @@
 
 // Bulk Video Importer — chon/keo tha hang loat file (anh + video),
 // Smart Filename Parser + Automatic Matching, preview chinh sua duoc,
-// xac nhan -> tao batch -> upload staging+thumbnail -> worker xu ly.
+// xac nhan -> tao batch -> upload thang file goc (khong nen) -> phat ngay.
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, FolderOpen, Loader2, TriangleAlert, UploadCloud, X } from "lucide-react";
@@ -19,7 +19,6 @@ import {
 } from "@/components/ui/select";
 import { api, putToR2 } from "@/lib/client/api";
 import { pairFiles, type PairedEpisode } from "@/lib/video/filename-parser";
-import { COMPRESSION_PROFILES, PROFILE_KEYS, type CompressionProfileKey } from "@/lib/video/profiles";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
@@ -68,7 +67,7 @@ export function BulkVideoImporter({
 }) {
   const [rows, setRows] = useState<RowState[]>([]);
   const [filesByName, setFilesByName] = useState<Map<string, File>>(new Map());
-  const [profile, setProfile] = useState<CompressionProfileKey>("balanced");
+  // Upload truc tiep khong nen: file goc duoc dang ky lam nguon phat ngay sau khi tai len
   const [seasonDefault, setSeasonDefault] = useState(1);
   const [running, setRunning] = useState(false);
   const [doneCount, setDoneCount] = useState(0);
@@ -148,7 +147,6 @@ export function BulkVideoImporter({
         "/api/video/import/batches",
         {
           seriesId,
-          profile,
           items: selected.map((r) => ({
             episodeNumber: r.episodeNumber.trim() || r.pair.episodeNumber || "?",
             seasonNumber: r.seasonNumber || seasonDefault,
@@ -221,6 +219,7 @@ export function BulkVideoImporter({
               stagingFileSize: videoFile.size,
               thumbnailObjectKey: thumbKey,
               thumbnailFileSize: thumbSize,
+              direct: true,
             });
             updateRow(row.key, { uploadState: "done" });
           } catch (e) {
@@ -234,7 +233,7 @@ export function BulkVideoImporter({
         }
       });
       await Promise.all(workers);
-      toast.success(`Đã đưa ${done} tập vào hàng đợi xử lý. Worker sẽ nén và upload.`);
+      toast.success(`Đã nhập ${done} tập — phát được ngay bằng file gốc.`);
       onImported?.();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Tạo batch import thất bại.");
@@ -248,7 +247,7 @@ export function BulkVideoImporter({
       <h2 className="text-lg font-bold tracking-tight">Nhập tập phim hàng loạt</h2>
       <p className="mt-1 text-sm text-muted-foreground">
         Chọn đồng thời file video và ảnh thumbnail — hệ thống tự nhận diện số tập và ghép từng cặp theo tên file,
-        không phụ thuộc thứ tự bạn chọn. Video gốc được tải lên kho lưu trữ làm staging, worker sẽ nén và thay bằng bản AV1.
+        không phụ thuộc thứ tự bạn chọn. File gốc được tải thẳng lên kho lưu trữ và phát ngay — không qua nén.
       </p>
 
       {!seriesId && (
@@ -308,21 +307,7 @@ export function BulkVideoImporter({
                 aria-label="Số season mặc định"
               />
             </label>
-            <label className="flex items-center gap-2 text-sm">
-              <span className="text-muted-foreground">Hồ sơ nén</span>
-              <Select value={profile} onValueChange={(v) => setProfile(v as CompressionProfileKey)}>
-                <SelectTrigger className="w-52" aria-label="Hồ sơ nén">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {PROFILE_KEYS.map((k) => (
-                    <SelectItem key={k} value={k}>
-                      {COMPRESSION_PROFILES[k].label} — {COMPRESSION_PROFILES[k].description}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </label>
+            <span className="text-sm text-muted-foreground">Chế độ: upload trực tiếp không nén</span>
             <span className="text-sm text-muted-foreground">
               {rows.length} tập nhận diện · {includedCount} sẽ nhập · tổng video gốc {(totalOriginalBytes / 1e9).toFixed(2)} GB
               {running ? ` · đã tải ${overallPct}%` : ""}
@@ -434,7 +419,7 @@ export function BulkVideoImporter({
               <X className="h-3.5 w-3.5" aria-hidden /> Xóa danh sách
             </Button>
             <span className="text-xs text-muted-foreground">
-              Thiếu thumbnail: worker sẽ tự trích frame. Thiếu video: tập không được nhập.
+              Thiếu thumbnail: tập vẫn nhập được, ảnh đại diện có thể bổ sung sau. Thiếu video: tập không được nhập.
             </span>
           </div>
         </div>
@@ -449,7 +434,7 @@ function PairBadge({ row }: { row: RowState }) {
     case "MATCHED":
       return <Badge className="bg-emerald-600 text-white hover:bg-emerald-600">Đã ghép</Badge>;
     case "MISSING_THUMBNAIL":
-      return <Badge variant="secondary">Thiếu thumbnail — sẽ trích frame</Badge>;
+      return <Badge variant="secondary">Thiếu thumbnail</Badge>;
     case "MISSING_VIDEO":
       return <Badge variant="destructive">Thiếu video</Badge>;
     case "DUPLICATE_VIDEO":

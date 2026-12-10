@@ -7,7 +7,6 @@ import {
   BookOpen,
   Clapperboard,
   HardDrive,
-  ListVideo,
   House,
   LayoutDashboard,
   LogOut,
@@ -61,7 +60,6 @@ const ADMIN_NAV: Array<{ section: string; items: AdminNavItem[] }> = [
     items: [
       { href: "/admin/cinema", label: "Bộ phim", icon: Clapperboard },
       { href: "/admin/cinema/new", label: "Thêm & nhập phim", icon: Upload },
-      { href: "/admin/cinema/queue", label: "Hàng đợi xử lý", icon: ListVideo },
     ],
   },
   {

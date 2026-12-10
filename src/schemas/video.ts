@@ -66,6 +66,8 @@ export const videoItemUploadedSchema = z.object({
   stagingFileSize: z.number().int().positive().max(2 * 1024 * 1024 * 1024),
   thumbnailObjectKey: z.string().max(500).optional().nullable(),
   thumbnailFileSize: z.number().int().positive().max(20 * 1024 * 1024).optional().nullable(),
+  /** true = phat thang file goc (khong qua worker nen, khong tao job) */
+  direct: z.boolean().default(true),
 });
 
 export const videoProgressSchema = z.object({
@@ -73,53 +75,6 @@ export const videoProgressSchema = z.object({
   episodeId: z.uuid(),
   positionSec: z.number().finite().min(0),
   durationSec: z.number().finite().min(0),
-});
-
-export const workerClaimSchema = z.object({
-  workerId: z.string().trim().min(1).max(100),
-});
-
-export const workerProgressSchema = z.object({
-  stage: z.enum(["ANALYZING", "ENCODING", "VALIDATING", "UPLOADING", "VERIFYING"]).optional(),
-  progressPct: z.number().int().min(0).max(100).optional(),
-});
-
-export const workerPresignSchema = z.object({
-  jobId: z.uuid(),
-  workerId: z.string().trim().min(1).max(100),
-  kind: z.enum(["VIDEO", "THUMBNAIL"]),
-  fileName: z.string().trim().min(1).max(255),
-  mimeType: z.string().min(1).max(100),
-  fileSize: z.number().int().positive().max(2 * 1024 * 1024 * 1024),
-});
-
-export const workerCompleteSchema = z.object({
-  workerId: z.string().trim().min(1).max(100),
-  source: z.object({
-    objectKey: z.string().min(1).max(500),
-    fileSize: z.number().int().positive(),
-    mimeType: z.string().min(1).max(100),
-    container: z.string().max(20).optional().nullable(),
-    videoCodec: z.string().max(50).optional().nullable(),
-    audioCodec: z.string().max(50).optional().nullable(),
-    width: z.number().int().min(0).optional().nullable(),
-    height: z.number().int().min(0).optional().nullable(),
-    fps: z.number().finite().min(0).optional().nullable(),
-    bitrate: z.number().int().min(0).optional().nullable(),
-    checksum: z.string().max(128).optional().nullable(),
-  }),
-  thumbnailObjectKey: z.string().max(500).optional().nullable(),
-  thumbnailFileSize: z.number().int().positive().optional().nullable(),
-  durationSec: z.number().finite().min(0).optional().nullable(),
-  originalSize: z.number().int().min(0).optional().nullable(),
-  encodingDurationSec: z.number().int().min(0).optional().nullable(),
-  validationResult: z.string().max(2000).optional().nullable(),
-  deleteStaging: z.boolean().default(true),
-});
-
-export const workerFailSchema = z.object({
-  workerId: z.string().trim().min(1).max(100),
-  error: z.string().trim().min(1).max(4000),
 });
 
 export type VideoSeriesCreateInput = z.infer<typeof videoSeriesCreateSchema>;

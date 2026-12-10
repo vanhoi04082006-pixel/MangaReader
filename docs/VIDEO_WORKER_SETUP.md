@@ -1,5 +1,7 @@
 # VIDEO_WORKER_SETUP — Chạy Local Video Processing Worker
 
+> ⚠️ **ĐÃ NGỪNG SỬ DỤNG:** worker đã bị gỡ khỏi codebase theo quyết định vận hành (upload trực tiếp không nén). `scripts/video-worker.ts`, các API `/api/video/worker/**` và trang Hàng đợi xử lý không còn tồn tại; bảng `video_processing_jobs` trong DB được giữ nguyên làm lịch sử. Tài liệu này chỉ còn giá trị tham khảo lịch sử.
+
 Worker nén video **không chạy trên Vercel** (encoding dài bị giới hạn thời gian của serverless). Nó chạy trên máy của bạn (Windows này là đủ), giao tiếp với API bằng token riêng, tải staging từ storage và đẩy bản đã nén lên lại — **không cần credential storage nào trong worker**.
 
 ## 1. Yêu cầu

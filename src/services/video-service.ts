@@ -767,7 +767,7 @@ export async function createImportBatch(
 
 export async function markItemUploaded(
   itemId: string,
-  input: { stagingObjectKey: string; stagingFileSize: number; thumbnailObjectKey?: string | null; thumbnailFileSize?: number | null }
+  input: { stagingObjectKey: string; stagingFileSize: number; thumbnailObjectKey?: string | null; thumbnailFileSize?: number | null; direct?: boolean }
 ) {
   const { data: item } = await supabase.from("video_import_items").select("*").eq("id", itemId).maybeSingle();
   if (!item) throw new ApiError("Không tìm thấy item import.", 404, "not_found");
@@ -792,355 +792,46 @@ export async function markItemUploaded(
     await supabase.from("video_episodes").update({ thumbnail_key: input.thumbnailObjectKey, updated_at: new Date().toISOString() }).eq("id", ep.id);
   }
 
-  const { data: job, error: jErr } = await supabase
-    .from("video_processing_jobs")
-    .insert({
-      batch_id: item.batch_id, import_item_id: item.id, episode_id: ep.id, series_id: ep.series_id,
-      source_object_key: input.stagingObjectKey,
-      staging_provider_id: stagingRow.storage_provider_id ?? null,
-      profile: batch?.profile ?? "balanced",
-      status: "QUEUED",
-    })
-    .select()
-    .single();
-  if (jErr) throw new ApiError(`Tạo job xử lý thất bại: ${jErr.message}`, 500);
-
-  await supabase
-    .from("video_import_items")
-    .update({
+  // Che do truc tiep (khong nen): dang ky staging lam nguon phat chinh luon, khong tao job
+  if (input.direct !== false) {
+    const ext = input.stagingObjectKey.match(/\.([a-z0-9]+)$/i)?.[1]?.toLowerCase() ?? "";
+    const containerMap: Record<string, string> = { mp4: "mp4", mkv: "mkv", webm: "webm", mov: "mov", avi: "avi", m4v: "m4v" };
+    await supabase.from("video_sources").update({ is_playback_primary: false }).eq("episode_id", ep.id);
+    const { data: src, error: srcErr } = await supabase
+      .from("video_sources")
+      .insert({
+        episode_id: ep.id,
+        storage_provider_id: stagingRow.storage_provider_id ?? null,
+        object_key: input.stagingObjectKey,
+        mime_type: stagingRow.mime_type ?? null,
+        container: containerMap[ext] ?? ext ?? null,
+        file_size: input.stagingFileSize,
+        original_file_size: input.stagingFileSize,
+        compression_ratio: 1,
+        is_original: true,
+        is_playback_primary: true,
+        processing_status: "READY",
+      })
+      .select("id")
+      .single();
+    if (srcErr) throw new ApiError(`Đăng ký nguồn phát trực tiếp thất bại: ${srcErr.message}`, 500);
+    await supabase.from("video_episodes").update({ processing_status: "READY", updated_at: new Date().toISOString() }).eq("id", ep.id);
+    await supabase.from("video_import_items").update({
       staging_object_key: input.stagingObjectKey,
       thumbnail_object_key: input.thumbnailObjectKey ?? null,
-      status: "READY", updated_at: new Date().toISOString(),
-    })
-    .eq("id", item.id);
-  await recountBatch(item.batch_id);
-  return { itemId: item.id, jobId: job.id, episodeId: ep.id };
-}
-
-// ---- Worker ----
-
-export function assertWorkerToken(req: Request): void {
-  const expected = process.env.VIDEO_WORKER_TOKEN ?? "";
-  if (!expected) throw new ApiError("VIDEO_WORKER_TOKEN chưa được cấu hình trên server.", 503, "worker_not_configured");
-  const provided = req.headers.get("x-worker-token") ?? "";
-  const a = Buffer.from(provided), b = Buffer.from(expected);
-  if (a.length !== b.length || !cryptoSafeEqual(a, b)) {
-    throw new ApiError("Worker token không hợp lệ.", 401, "worker_unauthorized");
-  }
-}
-
-function cryptoSafeEqual(a: Buffer, b: Buffer): boolean {
-  // XOR khong rò thoi gian theo noi dung (cung do dai da kiem tra o tren)
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
-  return diff === 0;
-}
-
-export async function claimJob(workerId: string) {
-  // Lease het han (worker chet giua chung) -> dua ve hang doi neu con luot retry
-  const nowIso = new Date().toISOString();
-  const { data: expired } = await supabase
-    .from("video_processing_jobs")
-    .select("id, retry_count, episode_id, import_item_id, batch_id")
-    .in("status", ["ANALYZING", "ENCODING", "VALIDATING", "UPLOADING", "VERIFYING"])
-    .lt("lease_expires_at", nowIso)
-    .limit(10);
-  for (const stale of expired ?? []) {
-    const retries = (stale.retry_count ?? 0) + 1;
-    if (retries <= 3) {
-      await supabase.from("video_processing_jobs").update({
-        status: "QUEUED", stage: null, progress_pct: 0, retry_count: retries,
-        lease_worker_id: null, lease_expires_at: null, error: "Lease het han (worker dung giua chung) — tu dong choi lai",
-        updated_at: nowIso,
-      }).eq("id", stale.id);
-      await supabase.from("video_episodes").update({ processing_status: "QUEUED", updated_at: nowIso }).eq("id", stale.episode_id);
-    } else {
-      await supabase.from("video_processing_jobs").update({
-        status: "FAILED", error: "Lease het han qua nhieu lan — danh dau FAILED", completed_at: nowIso, updated_at: nowIso,
-      }).eq("id", stale.id);
-      await supabase.from("video_episodes").update({ processing_status: "FAILED", updated_at: nowIso }).eq("id", stale.episode_id);
-      if (stale.import_item_id) {
-        await supabase.from("video_import_items").update({ status: "FAILED", error: "Lease het han qua nhieu lan", updated_at: nowIso }).eq("id", stale.import_item_id);
-      }
-      if (stale.batch_id) await recountBatch(stale.batch_id);
-    }
+      status: "COMPLETED", updated_at: new Date().toISOString(),
+    }).eq("id", item.id);
+    await recountBatch(item.batch_id);
+    return { itemId: item.id, jobId: null, episodeId: ep.id, direct: true, sourceId: (src as { id: string }).id };
   }
 
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const { data: candidates } = await supabase
-      .from("video_processing_jobs")
-      .select("*")
-      .eq("status", "QUEUED")
-      .order("created_at", { ascending: true })
-      .limit(1);
-    const job = (candidates ?? [])[0];
-    if (!job) return null;
-    const leaseExp = new Date(Date.now() + 15 * 60 * 1000).toISOString();
-    const { count, error } = await supabase
-      .from("video_processing_jobs")
-      .update(
-        { status: "ANALYZING", stage: "ANALYZING", lease_worker_id: workerId, lease_expires_at: leaseExp, started_at: job.started_at ?? new Date().toISOString(), updated_at: new Date().toISOString() },
-        { count: "exact" }
-      )
-      .eq("id", job.id)
-      .eq("status", "QUEUED");
-    if (error) throw new ApiError(`Claim job thất bại: ${error.message}`, 500);
-    if ((count ?? 0) !== 1) continue; // worker khac da claim truoc — thu lai
-    await supabase.from("video_episodes").update({ processing_status: "ANALYZING", updated_at: new Date().toISOString() }).eq("id", job.episode_id);
-    const [downloadUrl] = await presignGetManyForKeys([{ key: job.source_object_key, providerId: job.staging_provider_id ?? null }]);
-    const { data: ep } = await supabase.from("video_episodes").select("episode_number, season_number, title, thumbnail_key").eq("id", job.episode_id).maybeSingle();
-    return { job, downloadUrl, episode: ep };
-  }
-  return null;
-}
-
-async function loadLeasedJob(jobId: string, workerId: string) {
-  const { data: job } = await supabase.from("video_processing_jobs").select("*").eq("id", jobId).maybeSingle();
-  if (!job) throw new ApiError("Không tìm thấy job.", 404, "not_found");
-  if (job.lease_worker_id !== workerId) throw new ApiError("Job không thuộc worker này (lease không khớp).", 409, "lease_mismatch");
-  return job;
-}
-
-export async function jobProgress(jobId: string, workerId: string, stage?: string, progressPct?: number) {
-  const job = await loadLeasedJob(jobId, workerId);
-  if (job.status === "COMPLETED" || job.status === "FAILED" || job.status === "CANCELLED") {
-    return { status: job.status, cancelled: job.status === "CANCELLED" };
-  }
-  const patch: Record<string, unknown> = {
-    lease_expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
-    updated_at: new Date().toISOString(),
-  };
-  if (stage) { patch.status = stage; patch.stage = stage; }
-  if (progressPct !== undefined) patch.progress_pct = Math.min(100, Math.max(0, progressPct));
-  await supabase.from("video_processing_jobs").update(patch).eq("id", jobId);
-  if (stage) {
-    await supabase.from("video_episodes").update({ processing_status: stage, updated_at: new Date().toISOString() }).eq("id", job.episode_id);
-  }
-  return { status: (job.status as string) === "CANCELLED" ? "CANCELLED" : "RUNNING", cancelled: false };
-}
-
-export async function createWorkerUpload(
-  jobId: string, workerId: string,
-  kind: "VIDEO" | "THUMBNAIL", fileName: string, mimeType: string, fileSize: number
-) {
-  const job = await loadLeasedJob(jobId, workerId);
-  if (job.status !== "ANALYZING" && job.status !== "ENCODING" && job.status !== "UPLOADING" && job.status !== "VALIDATING" && job.status !== "VERIFYING") {
-    throw new ApiError(`Job đang ở trạng thái ${job.status} — không cấp URL upload.`, 409, "bad_job_state");
-  }
-  const ext = (fileName.match(/\.[a-z0-9]+$/i)?.[0] ?? (kind === "VIDEO" ? ".webm" : ".webp")).toLowerCase();
-  const rand = Math.random().toString(36).slice(2, 10);
-  const baseKey = kind === "VIDEO"
-    ? `videos/${job.series_id}/episodes/${job.episode_id}/video-${rand}${ext}`
-    : `videos/${job.series_id}/episodes/${job.episode_id}/thumb-${rand}${ext}`;
-  const slot = await acquireUploadSlot(fileSize, { mediaPurpose: "video" });
-  const objectKey = slot.keyFor(baseKey);
-  const dbStatus = await getDbModeStatus();
-  const hasVideoCols = await getVideoColumnsStatus();
-  const payload: Record<string, unknown> = {
-    object_key: objectKey,
-    kind: kind === "VIDEO" ? "VIDEO" : "EPISODE_THUMBNAIL",
-    status: "PENDING",
-    file_name: fileName,
-    file_size: fileSize,
-    mime_type: mimeType,
-  };
-  if (dbStatus.providerIdColumn && slot.provider.source === "db") payload.storage_provider_id = slot.provider.id;
-  if (hasVideoCols) {
-    payload.video_series_id = job.series_id;
-    payload.video_episode_id = job.episode_id;
-  }
-  const { data: row, error } = await supabase.from("storage_objects").insert(payload).select("id").single();
-  if (error) {
-    await slot.release().catch(() => undefined);
-    throw new ApiError(`Tạo storage object thất bại: ${error.message}`, 500);
-  }
-  try {
-    void slot;
-    const uploadUrl = await presignPutFor(slot.provider, { key: objectKey, contentType: mimeType, contentLength: fileSize, expiresIn: 30 * 60 });
-    return { uploadUrl, objectKey, storageObjectId: (row as { id: string }).id, storageProviderCode: slot.provider.code, storageProviderId: slot.provider.id };
-  } catch (e) {
-    await slot.release().catch(() => undefined);
-    throw e;
-  }
-}
-
-export async function completeJob(
-  jobId: string, workerId: string,
-  payload: {
-    source: {
-      objectKey: string; fileSize: number; mimeType: string;
-      container?: string | null; videoCodec?: string | null; audioCodec?: string | null;
-      width?: number | null; height?: number | null; fps?: number | null; bitrate?: number | null;
-      checksum?: string | null;
-    };
-    thumbnailObjectKey?: string | null; thumbnailFileSize?: number | null;
-    durationSec?: number | null; originalSize?: number | null;
-    encodingDurationSec?: number | null; validationResult?: string | null;
-    deleteStaging?: boolean;
-  }
-) {
-  const job = await loadLeasedJob(jobId, workerId);
-  const hasVideoCols = await getVideoColumnsStatus();
-  const dbStatus = await getDbModeStatus();
-  const cols = hasVideoCols && dbStatus.providerIdColumn
-    ? "object_key, kind, status, file_size, mime_type, storage_provider_id, video_episode_id"
-    : "object_key, kind, status, file_size, mime_type";
-  const { data: srcRow } = await (supabase.from("storage_objects") as any).select(cols).eq("object_key", payload.source.objectKey).maybeSingle();
-  if (!srcRow) throw new ApiError("Object đích chưa được đăng ký qua worker presign.", 400, "unregistered_key");
-  if (hasVideoCols && srcRow.video_episode_id !== job.episode_id) throw new ApiError("Object đích không thuộc tập của job.", 403, "bad_owner");
-  const head = await headForKey(payload.source.objectKey, srcRow.storage_provider_id ?? null);
-  if (!head) throw new ApiError("Object đích chưa tồn tại trên kho (upload chưa hoàn tất?).", 400, "storage_missing");
-  if (head.contentLength !== payload.source.fileSize) {
-    throw new ApiError(`Kích thước đích trên kho (${head.contentLength}B) khác khai báo (${payload.source.fileSize}B).`, 400, "size_mismatch");
-  }
-  await confirmObjectRow(payload.source.objectKey, srcRow.status, payload.source.fileSize);
-
-  if (payload.thumbnailObjectKey && payload.thumbnailFileSize) {
-    const { data: tRow } = await (supabase.from("storage_objects") as any).select(cols).eq("object_key", payload.thumbnailObjectKey).maybeSingle();
-    if (tRow) {
-      const tHead = await headForKey(payload.thumbnailObjectKey, tRow.storage_provider_id ?? null);
-      if (tHead && tHead.contentLength === payload.thumbnailFileSize) {
-        await confirmObjectRow(payload.thumbnailObjectKey, tRow.status, payload.thumbnailFileSize);
-        await supabase.from("video_episodes").update({ thumbnail_key: payload.thumbnailObjectKey, updated_at: new Date().toISOString() }).eq("id", job.episode_id);
-      }
-    }
-  }
-
-  await supabase.from("video_sources").update({ is_playback_primary: false }).eq("episode_id", job.episode_id);
-  const originalSize = payload.originalSize ?? job.original_size ?? null;
-  const { data: source, error: sErr } = await supabase
-    .from("video_sources")
-    .insert({
-      episode_id: job.episode_id,
-      storage_provider_id: srcRow.storage_provider_id ?? null,
-      object_key: payload.source.objectKey,
-      mime_type: payload.source.mimeType,
-      container: payload.source.container ?? null,
-      video_codec: payload.source.videoCodec ?? null,
-      audio_codec: payload.source.audioCodec ?? null,
-      resolution_w: payload.source.width ?? null,
-      resolution_h: payload.source.height ?? null,
-      fps: payload.source.fps ?? null,
-      bitrate: payload.source.bitrate ?? 0,
-      file_size: payload.source.fileSize,
-      original_file_size: originalSize,
-      compression_ratio: originalSize && originalSize > 0 ? payload.source.fileSize / originalSize : null,
-      checksum: payload.source.checksum ?? null,
-      etag: head.etag ?? null,
-      is_original: false,
-      is_playback_primary: true,
-      processing_status: "READY",
-    })
-    .select()
-    .single();
-  if (sErr) throw new ApiError(`Lưu nguồn phát thất bại: ${sErr.message}`, 500);
-
-  await supabase.from("video_processing_jobs").update({
-    status: "COMPLETED", stage: "COMPLETED", progress_pct: 100,
-    result_source_id: source.id,
-    compressed_size: payload.source.fileSize,
-    original_size: originalSize,
-    bitrate_after: payload.source.bitrate ?? null,
-    encoding_duration_sec: payload.encodingDurationSec ?? null,
-    validation_result: payload.validationResult ?? null,
-    completed_at: new Date().toISOString(), lease_expires_at: null, updated_at: new Date().toISOString(),
-  }).eq("id", jobId);
-
-  await supabase.from("video_episodes").update({
-    processing_status: "READY",
-    duration_sec: payload.durationSec ?? undefined,
-    updated_at: new Date().toISOString(),
-  }).eq("id", job.episode_id);
-
-  if (job.import_item_id) {
-    await supabase.from("video_import_items").update({ status: "COMPLETED", updated_at: new Date().toISOString() }).eq("id", job.import_item_id);
-  }
-  if (job.batch_id) await recountBatch(job.batch_id);
-
-  if (payload.deleteStaging && job.source_object_key && job.source_object_key !== payload.source.objectKey) {
-    await markDeletePending([job.source_object_key]);
-    const res = await safeDeleteObjects([job.source_object_key]);
-    await removeMetadataIfDeleted(res.removed).catch(() => undefined);
-  }
-  invalidateUsageCache();
-  return { jobId, sourceId: source.id, episodeId: job.episode_id };
-}
-
-export async function failJob(jobId: string, workerId: string, errorMessage: string) {
-  const job = await loadLeasedJob(jobId, workerId);
-  const retries = (job.retry_count ?? 0) + 1;
-  if (retries <= 3) {
-    await supabase.from("video_processing_jobs").update({
-      status: "QUEUED", stage: null, progress_pct: 0, retry_count: retries,
-      lease_worker_id: null, lease_expires_at: null, error: errorMessage.slice(0, 2000),
-      updated_at: new Date().toISOString(),
-    }).eq("id", jobId);
-    await supabase.from("video_episodes").update({ processing_status: "QUEUED", updated_at: new Date().toISOString() }).eq("id", job.episode_id);
-    return { status: "QUEUED", retryCount: retries };
-  }
-  await supabase.from("video_processing_jobs").update({
-    status: "FAILED", retry_count: retries, error: errorMessage.slice(0, 2000),
-    completed_at: new Date().toISOString(), lease_expires_at: null, updated_at: new Date().toISOString(),
-  }).eq("id", jobId);
-  await supabase.from("video_episodes").update({ processing_status: "FAILED", updated_at: new Date().toISOString() }).eq("id", job.episode_id);
-  if (job.import_item_id) {
-    await supabase.from("video_import_items").update({ status: "FAILED", error: errorMessage.slice(0, 2000), updated_at: new Date().toISOString() }).eq("id", job.import_item_id);
-  }
-  if (job.batch_id) await recountBatch(job.batch_id);
-  return { status: "FAILED", retryCount: retries };
-}
-
-export async function cancelJob(jobId: string) {
-  const { data: job } = await supabase.from("video_processing_jobs").select("id, status, episode_id, import_item_id, batch_id").eq("id", jobId).maybeSingle();
-  if (!job) throw new ApiError("Không tìm thấy job.", 404, "not_found");
-  if (job.status === "COMPLETED" || job.status === "FAILED") {
-    throw new ApiError("Job đã kết thúc — không thể hủy.", 409, "already_done");
-  }
-  await supabase.from("video_processing_jobs").update({
-    status: "CANCELLED", lease_expires_at: null, updated_at: new Date().toISOString(),
-  }).eq("id", jobId);
-  await supabase.from("video_episodes").update({ processing_status: "CANCELLED", updated_at: new Date().toISOString() }).eq("id", job.episode_id);
-  if (job.import_item_id) {
-    await supabase.from("video_import_items").update({ status: "CANCELLED", updated_at: new Date().toISOString() }).eq("id", job.import_item_id);
-  }
-  if (job.batch_id) await recountBatch(job.batch_id);
-  return { cancelled: true, jobId };
-}
-
-export async function retryJob(jobId: string) {
-  const { data: job } = await supabase.from("video_processing_jobs").select("id, status, episode_id, import_item_id, batch_id").eq("id", jobId).maybeSingle();
-  if (!job) throw new ApiError("Không tìm thấy job.", 404, "not_found");
-  if (job.status !== "FAILED" && job.status !== "CANCELLED") {
-    throw new ApiError("Chỉ retry được job FAILED hoặc CANCELLED.", 409, "not_retryable");
-  }
-  await supabase.from("video_processing_jobs").update({
-    status: "QUEUED", stage: null, progress_pct: 0, retry_count: 0,
-    lease_worker_id: null, lease_expires_at: null, error: null,
-    completed_at: null, started_at: null, updated_at: new Date().toISOString(),
-  }).eq("id", jobId);
-  await supabase.from("video_episodes").update({ processing_status: "QUEUED", updated_at: new Date().toISOString() }).eq("id", job.episode_id);
-  if (job.import_item_id) {
-    await supabase.from("video_import_items").update({ status: "READY", error: null, updated_at: new Date().toISOString() }).eq("id", job.import_item_id);
-  }
-  if (job.batch_id) await recountBatch(job.batch_id);
-  return { retried: true, jobId };
-}
-
-export async function listJobs(opts: { status?: string; seriesId?: string; limit?: number } = {}) {
-  let q = supabase.from("video_processing_jobs").select("*").order("created_at", { ascending: false }).limit(opts.limit ?? 50);
-  if (opts.status) q = q.eq("status", opts.status);
-  if (opts.seriesId) q = q.eq("series_id", opts.seriesId);
-  const { data, error } = await q;
-  if (error) throw new ApiError(`Lấy danh sách job thất bại: ${error.message}`, 500);
-  return data ?? [];
 }
 
 export async function getBatch(batchId: string) {
   const { data: batch } = await supabase.from("video_import_batches").select("*").eq("id", batchId).maybeSingle();
   if (!batch) throw new ApiError("Không tìm thấy batch import.", 404, "not_found");
   const { data: items } = await supabase.from("video_import_items").select("*").eq("batch_id", batchId).order("created_at", { ascending: true });
-  const { data: jobs } = await supabase.from("video_processing_jobs").select("*").eq("batch_id", batchId).order("created_at", { ascending: true });
-  return { batch, items: items ?? [], jobs: jobs ?? [] };
+  return { batch, items: items ?? [] };
 }
 
 export async function listBatches(seriesId?: string, limit = 20) {

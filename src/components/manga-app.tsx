@@ -25,7 +25,6 @@ import { getStoredProduct } from "@/components/layout/product-switcher";
 import { AdminCinemaList } from "@/features/admin/admin-cinema-list";
 import { AdminCinemaNew } from "@/features/admin/admin-cinema-new";
 import { AdminCinemaManage } from "@/features/admin/admin-cinema-manage";
-import { AdminCinemaQueue } from "@/features/admin/admin-cinema-queue";
 import { useAuthStore } from "@/store/auth-store";
 
 // =============================================================
@@ -101,7 +100,6 @@ function AdminRoutes({ segments }: { segments: string[] }) {
       return <AdminSettingsView />;
     case "cinema":
       if (third === "new") return <AdminCinemaNew />;
-      if (third === "queue") return <AdminCinemaQueue />;
       return third ? <AdminCinemaManage seriesId={third} /> : <AdminCinemaList />;
     default:
       return <NotFoundView />;

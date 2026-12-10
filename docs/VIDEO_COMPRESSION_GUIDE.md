@@ -1,5 +1,7 @@
 # VIDEO_COMPRESSION_GUIDE — Động cơ nén video thông minh
 
+> ⚠️ **ĐÃ NGỪNG SỬ DỤNG (quyết định vận hành sau khi triển khai):** toàn bộ upload chuyển sang đường trực tiếp không nén — file gốc được đăng ký làm nguồn phát ngay sau khi tải lên, worker nén đã bị gỡ khỏi codebase. Tài liệu này giữ lại làm hồ sơ lịch sử của giai đoạn thử nghiệm.
+
 > Worker: `scripts/video-worker.ts` (Bun + FFmpeg). Hồ sơ dùng chung UI/worker: `src/lib/video/profiles.ts` (`resolveEncodeParams` thuần, có unit test).
 
 ## Nguyên tắc

@@ -5,7 +5,7 @@
 // theme toi dien anh qua .cinema-scope (globals.css), khong dung shell manga.
 
 import { useState } from "react";
-import { Clapperboard, Heart, History, House, Search } from "lucide-react";
+import { Clapperboard, Heart, History, House, Search, UserRound } from "lucide-react";
 import { ProductSwitcher } from "@/components/layout/product-switcher";
 import { useHashRoute, navigate } from "@/lib/client/hash-router";
 import { cn } from "@/lib/utils";
@@ -15,6 +15,7 @@ const NAV_ITEMS = [
   { href: "/cinema/library", label: "Phim bộ", icon: Clapperboard, match: (seg: string, path: string) => path.startsWith("/cinema/library") },
   { href: "/cinema/favorites", label: "Yêu thích", icon: Heart, match: (_s: string, path: string) => path.startsWith("/cinema/favorites") },
   { href: "/cinema/history", label: "Đang xem", icon: History, match: (_s: string, path: string) => path.startsWith("/cinema/history") },
+  { href: "/cinema/account", label: "Cá nhân", icon: UserRound, match: (_s: string, path: string) => path.startsWith("/cinema/account") },
 ];
 
 export function CinemaShell({ children }: { children: React.ReactNode }) {
