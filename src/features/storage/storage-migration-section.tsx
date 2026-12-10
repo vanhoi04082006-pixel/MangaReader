@@ -76,7 +76,7 @@ export function StorageMigrationSection({
 
   const [sourceId, setSourceId] = useState("");
   const [destId, setDestId] = useState("");
-  const [mangaId, setMangaId] = useState("");
+  const [mangaId, setMangaId] = useState("all");
   const [mangas, setMangas] = useState<MangaOption[]>([]);
   const [deleteSource, setDeleteSource] = useState(false);
   const [plan, setPlan] = useState<DryRunPlan | null>(null);
@@ -91,12 +91,21 @@ export function StorageMigrationSection({
 
   useEffect(() => {
     let cancelled = false;
-    api
-      .get<{ items: MangaOption[] }>("/api/mangas?page=1&pageSize=100")
-      .then((res) => {
-        if (!cancelled) setMangas(res.items ?? []);
-      })
-      .catch(() => undefined);
+    // API mangas gioi han pageSize <= 60 — lay theo vong lap phan trang (toi da 300 truyen dau)
+    (async () => {
+      const all: MangaOption[] = [];
+      for (let page = 1; page <= 5; page++) {
+        try {
+          const res = await api.get<{ items: MangaOption[] }>(`/api/mangas?page=${page}&pageSize=60&sort=title`);
+          const items = res.items ?? [];
+          all.push(...items);
+          if (items.length < 60) break;
+        } catch {
+          break;
+        }
+      }
+      if (!cancelled) setMangas(all);
+    })();
     return () => {
       cancelled = true;
     };
@@ -118,7 +127,7 @@ export function StorageMigrationSection({
       const res = await api.post<DryRunPlan>("/api/storage/migrations", {
         sourceProviderId: sourceId,
         destProviderId: destId,
-        mangaId: mangaId || undefined,
+        mangaId: mangaId !== "all" ? mangaId : undefined,
         deleteSource,
         dryRun: true,
       });
@@ -172,7 +181,7 @@ export function StorageMigrationSection({
       const res = await api.post<{ migration: StorageMigrationDto }>("/api/storage/migrations", {
         sourceProviderId: sourceId,
         destProviderId: destId,
-        mangaId: mangaId || undefined,
+        mangaId: mangaId !== "all" ? mangaId : undefined,
         deleteSource,
         dryRun: false,
       });
@@ -285,7 +294,7 @@ export function StorageMigrationSection({
               <SelectValue placeholder="Toàn bộ thư viện" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="">Toàn bộ thư viện</SelectItem>
+              <SelectItem value="all">Toàn bộ thư viện</SelectItem>
               {mangas.map((m) => (
                 <SelectItem key={m.id} value={m.id}>
                   {m.title}

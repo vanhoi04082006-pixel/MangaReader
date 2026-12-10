@@ -462,7 +462,7 @@ function BrowseObjectsDialog({
   onClose: () => void;
 }) {
   const [page, setPage] = useState(1);
-  const [status, setStatus] = useState("");
+  const [status, setStatus] = useState("all");
   const [items, setItems] = useState<BrowseItem[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -477,7 +477,7 @@ function BrowseObjectsDialog({
     let cancelled = false;
     setLoading(true);
     const q = new URLSearchParams({ page: String(page), pageSize: "20" });
-    if (status) q.set("status", status);
+    if (status && status !== "all") q.set("status", status);
     api
       .get<{ items: BrowseItem[]; total: number }>(`/api/storage/providers/${provider.id}/objects?${q.toString()}`)
       .then((res) => {
@@ -513,7 +513,7 @@ function BrowseObjectsDialog({
               <SelectValue placeholder="Mọi trạng thái" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="">Mọi trạng thái</SelectItem>
+              <SelectItem value="all">Mọi trạng thái</SelectItem>
               <SelectItem value="CONFIRMED">Đã xác nhận</SelectItem>
               <SelectItem value="PENDING">Chờ upload</SelectItem>
               <SelectItem value="DELETE_PENDING">Chờ xóa</SelectItem>
