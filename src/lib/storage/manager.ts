@@ -172,6 +172,7 @@ export function toCapacity(p: ResolvedProvider, usage: ProviderUsage | null): Pr
     priority: p.priority,
     enabled: p.enabled,
     readOnly: p.readOnly,
+    mediaPurpose: p.mediaPurpose,
     healthStatus: p.healthStatus,
     usedBytes: usage ? usage.confirmedBytes : p.usedBytes,
     reservedBytes: reserved,
@@ -317,7 +318,7 @@ async function rpcAdjustUsed(providerId: string, delta: number): Promise<void> {
 
 export async function acquireUploadSlot(
   sizeBytes: number,
-  opts: { providerId?: string; providerCode?: string } = {}
+  opts: { providerId?: string; providerCode?: string; mediaPurpose?: "manga" | "video" } = {}
 ): Promise<UploadSlot> {
   const status = await getDbModeStatus();
   const manual = Boolean(opts.providerId || opts.providerCode);
@@ -344,6 +345,7 @@ export async function acquireUploadSlot(
       providerId: opts.providerId,
       providerCode: opts.providerCode,
       roundRobinCounter,
+      mediaPurpose: opts.mediaPurpose,
     });
     if (!chosenCap) break;
 
@@ -843,6 +845,7 @@ export function toProviderDto(
     priority: p.priority,
     enabled: p.enabled,
     readOnly: p.readOnly,
+    mediaPurpose: p.mediaPurpose,
     status,
     healthStatus: p.healthStatus,
     freeQuotaBytes: p.freeQuotaBytes,

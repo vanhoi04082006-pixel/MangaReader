@@ -15,6 +15,15 @@ export const IMAGE_MIME_TYPES = [
   "image/gif",
 ] as const;
 
+export const VIDEO_MIME_TYPES = [
+  "video/mp4",
+  "video/webm",
+  "video/x-matroska",
+  "video/quicktime",
+  "video/x-msvideo",
+  "video/x-m4v",
+] as const;
+
 export const MAX_FILE_SIZE = 100 * 1024 * 1024; // 100MB / anh (gioi han tuyet doi)
 
 /**
@@ -63,19 +72,25 @@ export const chapterCreateSchema = z.object({
 export const chapterUpdateSchema = chapterCreateSchema.partial();
 
 export const presignSchema = z.object({
-  kind: z.enum(["PAGE", "COVER"]),
+  kind: z.enum(["PAGE", "COVER", "VIDEO_COVER", "EPISODE_THUMBNAIL", "VIDEO_STAGING"]),
   mangaId: z.uuid("ID truyện không hợp lệ"),
   chapterId: z.uuid("ID chương không hợp lệ").optional().nullable(),
   fileName: z.string().trim().min(1).max(255),
-  mimeType: z.enum(IMAGE_MIME_TYPES, { message: "Định dạng ảnh không được hỗ trợ (chấp nhận JPEG/PNG/WebP/AVIF/GIF)" }),
+  mimeType: z.enum([...IMAGE_MIME_TYPES, ...VIDEO_MIME_TYPES], {
+    message: "Định dạng file không được hỗ trợ",
+  }),
+  // PAGE/COVER con gioi han 100MB o route; VIDEO_STAGING cho toi 2GB (PUT truc tiep tu trinh duyet)
   fileSize: z
     .number()
     .int()
     .positive("Kích thước file không hợp lệ")
-    .max(MAX_FILE_SIZE, "Mỗi ảnh tối đa 100MB"),
+    .max(2 * 1024 * 1024 * 1024, "File tối đa 2GB"),
   pageNumber: z.number().int().min(1).max(100000).optional().nullable(),
   /** Manual storage selection: bat buoc dung kho nay (id hoac code). Bo trong = dung strategy mac dinh. */
   storageProviderId: z.string().trim().min(1).max(128).optional().nullable(),
+  /** Cinema: series/episode lien quan (bat buoc tuy kind VIDEO_*). */
+  videoSeriesId: z.uuid("ID bo phim khong hop le").optional().nullable(),
+  videoEpisodeId: z.uuid("ID tap khong hop le").optional().nullable(),
 });
 
 /**

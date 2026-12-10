@@ -82,3 +82,5 @@ mini-services/*/package-lock.json
 
 # temp verification shots (không commit)
 .shots/
+
+supabase/.temp/

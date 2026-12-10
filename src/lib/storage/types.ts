@@ -20,6 +20,9 @@ export const PROVIDER_TYPES: ProviderType[] = [
   "s3-compatible",
 ];
 
+/** Muc dich noi dung cua kho: manga chi nhan anh truyen, video chi nhan video/thumb, mixed ca hai, read_only khong nhan gi. */
+export type MediaPurpose = "manga" | "video" | "mixed" | "read_only";
+
 export type StorageStrategy =
   | "priority-fill"
   | "round-robin"

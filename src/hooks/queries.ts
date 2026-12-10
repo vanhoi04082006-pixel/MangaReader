@@ -176,6 +176,58 @@ export function useStorageProviders(options?: Partial<UseQueryOptions<StorageOve
   });
 }
 
+export function useVideoSeriesList(params: { search?: string; genre?: string; status?: string; sort?: string; page?: number; pageSize?: number; all?: boolean }) {
+  const qs = new URLSearchParams();
+  if (params.search) qs.set("search", params.search);
+  if (params.genre) qs.set("genre", params.genre);
+  if (params.status) qs.set("status", params.status);
+  if (params.sort) qs.set("sort", params.sort);
+  if (params.all) qs.set("all", "1");
+  qs.set("page", String(params.page ?? 1));
+  qs.set("pageSize", String(params.pageSize ?? 24));
+  return useQuery({
+    queryKey: ["video-series", qs.toString()],
+    queryFn: () => api.get<Paginated<import("@/types").VideoSeriesDto>>(`/api/video/series?${qs.toString()}`),
+  });
+}
+
+export function useVideoSeriesDetail(id: string | null, opts?: { all?: boolean }) {
+  const publishedOnly = !opts?.all;
+  return useQuery({
+    queryKey: ["video-series", id, publishedOnly ? "pub" : "all"],
+    queryFn: () => api.get<import("@/types").VideoSeriesDetailDto>(`/api/video/series/${id}`),
+    enabled: Boolean(id),
+  });
+}
+
+export function useVideoGenres() {
+  return useQuery({
+    queryKey: ["video-genres"],
+    queryFn: () => api.get<{ items: import("@/types").VideoGenreDto[] }>("/api/video/genres"),
+  });
+}
+
+export function useContinueWatching() {
+  return useQuery({
+    queryKey: ["video-continue"],
+    queryFn: () => api.get<{ items: import("@/types").ContinueWatchingDto[] }>("/api/video/continue"),
+  });
+}
+
+export function useVideoFavorites() {
+  return useQuery({
+    queryKey: ["video-favorites"],
+    queryFn: () => api.get<{ items: import("@/types").VideoSeriesDto[] }>("/api/video/favorites"),
+  });
+}
+
+export function useWatchHistory(page = 1, pageSize = 20) {
+  return useQuery({
+    queryKey: ["video-history", page, pageSize],
+    queryFn: () => api.get<Paginated<import("@/types").WatchHistoryDto>>(`/api/video/history?page=${page}&pageSize=${pageSize}`),
+  });
+}
+
 export function useStorageMigrations() {
   return useQuery({
     queryKey: qk.storageMigrations,

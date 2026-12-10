@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect, useRef } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ReaderAppShell } from "@/components/layout/reader-app-shell";
 import { AdminAppShell } from "@/components/layout/admin-app-shell";
@@ -21,6 +21,11 @@ import { AdminMangaManageView } from "@/features/admin/admin-manga-manage-view";
 import { AdminGenresView } from "@/features/admin/admin-genres-view";
 import { AdminSettingsView } from "@/features/admin/admin-settings-view";
 import { useHashRoute, navigate } from "@/lib/client/hash-router";
+import { getStoredProduct } from "@/components/layout/product-switcher";
+import { AdminCinemaList } from "@/features/admin/admin-cinema-list";
+import { AdminCinemaNew } from "@/features/admin/admin-cinema-new";
+import { AdminCinemaManage } from "@/features/admin/admin-cinema-manage";
+import { AdminCinemaQueue } from "@/features/admin/admin-cinema-queue";
 import { useAuthStore } from "@/store/auth-store";
 
 // =============================================================
@@ -94,9 +99,27 @@ function AdminRoutes({ segments }: { segments: string[] }) {
       return <StorageView />;
     case "settings":
       return <AdminSettingsView />;
+    case "cinema":
+      if (third === "new") return <AdminCinemaNew />;
+      if (third === "queue") return <AdminCinemaQueue />;
+      return third ? <AdminCinemaManage seriesId={third} /> : <AdminCinemaList />;
     default:
       return <NotFoundView />;
   }
+}
+
+// Cinema la chunk rieng (lazy) — khong tai khi chi doc manga (tach bundle theo yeu cau)
+const CinemaRoutes = lazy(async () => {
+  const m = await import("@/features/cinema/cinema-routes");
+  return { default: m.CinemaRoutes };
+});
+
+function CinemaFallback() {
+  return (
+    <div className="cinema-scope flex min-h-screen items-center justify-center">
+      <div className="h-8 w-8 animate-spin rounded-full border-2 border-muted border-t-primary" aria-label="Đang tải Cinema" />
+    </div>
+  );
 }
 
 export function MangaApp() {
@@ -114,6 +137,18 @@ export function MangaApp() {
       navigate(`${target}${qs ? `?${qs}` : ""}`, { replace: true });
     }
   }, [route.path, route.query]);
+
+  // Quay lai khong gian san pham gan nhat (chi khi vao trang goc lan dau)
+  const productRedirectDone = useRef(false);
+  useEffect(() => {
+    if (productRedirectDone.current) return;
+    productRedirectDone.current = true;
+    if ((first === "" || first === undefined) && getStoredProduct() === "cinema") {
+      navigate("/cinema", { replace: true });
+    }
+    // Chi chay lan dau mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Scroll về đầu khi đổi route (trừ reader — reader tự quản lý scroll)
   useEffect(() => {
@@ -143,6 +178,15 @@ export function MangaApp() {
 
   if (status === "unauthenticated") {
     return <LoginView />;
+  }
+
+  // Cinema: trai nghiem xem phim tach biet (chunk lazy rieng, shell/theme rieng)
+  if (first === "cinema") {
+    return (
+      <Suspense fallback={<CinemaFallback />}>
+        <CinemaRoutes segments={route.segments} />
+      </Suspense>
+    );
   }
 
   // Reader: fullscreen immersive, KHÔNG shell

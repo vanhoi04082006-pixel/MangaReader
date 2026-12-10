@@ -33,6 +33,9 @@ model Profile {
   favorites       Favorite[]
   readingProgress ReadingProgress[]
   readingHistory  ReadingHistory[]
+  videoFavorites  VideoFavorite[]
+  watchProgress   WatchProgress[]
+  watchHistory    WatchHistory[]
 
   @@map("profiles")
 }
@@ -194,12 +197,16 @@ model StorageObject {
   storageProviderId  String?   @map("storage_provider_id") @db.Uuid
   checksum           String?
   etag               String?
+  videoSeriesId      String?   @map("video_series_id") @db.Uuid
+  videoEpisodeId     String?   @map("video_episode_id") @db.Uuid
   createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   confirmedAt        DateTime? @map("confirmed_at") @db.Timestamptz(6)
 
-  manga    Manga?           @relation(fields: [mangaId], references: [id], onDelete: SetNull)
-  chapter  Chapter?         @relation(fields: [chapterId], references: [id], onDelete: SetNull)
-  provider StorageProvider? @relation(fields: [storageProviderId], references: [id], onDelete: SetNull)
+  manga       Manga?           @relation(fields: [mangaId], references: [id], onDelete: SetNull)
+  chapter     Chapter?         @relation(fields: [chapterId], references: [id], onDelete: SetNull)
+  provider    StorageProvider? @relation(fields: [storageProviderId], references: [id], onDelete: SetNull)
+  videoSeries VideoSeries?     @relation(fields: [videoSeriesId], references: [id], onDelete: SetNull)
+  videoEpisode VideoEpisode?   @relation(fields: [videoEpisodeId], references: [id], onDelete: SetNull)
 
   @@index([status, createdAt])
   @@index([mangaId])
@@ -231,6 +238,7 @@ model StorageProvider {
   priority                Int       @default(100)
   enabled                 Boolean   @default(true)
   readOnly                Boolean   @default(false) @map("read_only")
+  mediaPurpose            String    @default("mixed") @map("media_purpose") // manga|video|mixed|read_only
   healthStatus            String    @default("unknown") @map("health_status")
   lastHealthCheckAt       DateTime? @map("last_health_check_at") @db.Timestamptz(6)
   lastSyncAt              DateTime? @map("last_sync_at") @db.Timestamptz(6)
@@ -240,6 +248,7 @@ model StorageProvider {
   objects         StorageObject[]
   sourceOps       StorageOperation[] @relation("OperationSource")
   destOps         StorageOperation[] @relation("OperationDest")
+  videoSources    VideoSource[]
 
   @@index([priority])
   @@map("storage_providers")
@@ -283,4 +292,244 @@ model RateLimitHit {
   @@id([key, windowStart])
   @@index([windowStart])
   @@map("rate_limit_hits")
+}
+
+// =============================================================
+// Video Platform (Cinema) — migration 0005
+// =============================================================
+
+model VideoGenre {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String   @unique
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  series    VideoSeriesGenre[]
+  @@map("video_genres")
+}
+
+model VideoSeries {
+  id                String   @id @default(uuid()) @db.Uuid
+  title             String
+  slug              String   @unique
+  alternativeTitles String?  @map("alternative_titles")
+  description       String?
+  coverImageKey     String?  @map("cover_image_key")
+  bannerImageKey    String?  @map("banner_image_key")
+  releaseYear       Int?     @map("release_year")
+  status            String   @default("ONGOING")
+  isPublished       Boolean  @default(false) @map("is_published")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  genres       VideoSeriesGenre[]
+  episodes     VideoEpisode[]
+  favorites    VideoFavorite[]
+  watchProgress WatchProgress[]
+  watchHistory  WatchHistory[]
+  importBatches VideoImportBatch[]
+  jobs         VideoProcessingJob[]
+  storageObjects StorageObject[]
+
+  @@index([title])
+  @@index([isPublished, updatedAt])
+  @@map("video_series")
+}
+
+model VideoSeriesGenre {
+  seriesId String @map("series_id") @db.Uuid
+  genreId  String @map("genre_id") @db.Uuid
+  series   VideoSeries @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+  genre    VideoGenre  @relation(fields: [genreId], references: [id], onDelete: Cascade)
+
+  @@id([seriesId, genreId])
+  @@index([genreId])
+  @@map("video_series_genres")
+}
+
+model VideoEpisode {
+  id               String    @id @default(uuid()) @db.Uuid
+  seriesId         String    @map("series_id") @db.Uuid
+  episodeNumber    String    @map("episode_number")
+  episodeSort      Float     @default(0) @map("episode_sort")
+  seasonNumber     Int       @default(1) @map("season_number")
+  title            String?
+  thumbnailKey     String?   @map("thumbnail_key")
+  durationSec      Float?    @map("duration_sec")
+  description      String?
+  processingStatus String    @default("QUEUED") @map("processing_status")
+  isPublished      Boolean   @default(false) @map("is_published")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  series    VideoSeries     @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+  sources   VideoSource[]
+  subtitles VideoSubtitle[]
+  progress  WatchProgress[]
+  history   WatchHistory[]
+  jobs      VideoProcessingJob[]
+  storageObjects StorageObject[]
+  importItems VideoImportItem[]
+
+  @@unique([seriesId, seasonNumber, episodeNumber])
+  @@index([seriesId, seasonNumber, episodeSort])
+  @@map("video_episodes")
+}
+
+model VideoSource {
+  id                String   @id @default(uuid()) @db.Uuid
+  episodeId         String   @map("episode_id") @db.Uuid
+  storageProviderId String?  @map("storage_provider_id") @db.Uuid
+  objectKey         String   @unique @map("object_key")
+  mimeType          String?  @map("mime_type")
+  container         String?
+  videoCodec        String?  @map("video_codec")
+  audioCodec        String?  @map("audio_codec")
+  resolutionW       Int?     @map("resolution_w")
+  resolutionH       Int?     @map("resolution_h")
+  fps               Float?
+  bitrate           BigInt   @default(0) @db.BigInt
+  fileSize          BigInt   @default(0) @map("file_size") @db.BigInt
+  originalFileSize  BigInt?  @map("original_file_size") @db.BigInt
+  compressionRatio  Float?   @map("compression_ratio")
+  checksum          String?
+  etag              String?
+  isOriginal        Boolean  @default(false) @map("is_original")
+  isPlaybackPrimary Boolean  @default(false) @map("is_playback_primary")
+  processingStatus  String   @default("READY") @map("processing_status")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  episode VideoEpisode     @relation(fields: [episodeId], references: [id], onDelete: Cascade)
+  provider StorageProvider? @relation(fields: [storageProviderId], references: [id], onDelete: SetNull)
+  jobs    VideoProcessingJob[]
+
+  @@index([episodeId])
+  @@map("video_sources")
+}
+
+model VideoSubtitle {
+  id         String   @id @default(uuid()) @db.Uuid
+  episodeId  String   @map("episode_id") @db.Uuid
+  language   String
+  label      String?
+  objectKey  String?  @map("object_key")
+  isDefault  Boolean  @default(false) @map("is_default")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  episode    VideoEpisode @relation(fields: [episodeId], references: [id], onDelete: Cascade)
+  @@map("video_subtitles")
+}
+
+model VideoFavorite {
+  userId    String   @map("user_id") @db.Uuid
+  seriesId  String   @map("series_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  user      Profile     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  series    VideoSeries @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+  @@id([userId, seriesId])
+  @@map("video_favorites")
+}
+
+model WatchProgress {
+  userId      String   @map("user_id") @db.Uuid
+  seriesId    String   @map("series_id") @db.Uuid
+  episodeId   String   @map("episode_id") @db.Uuid
+  positionSec Float    @default(0) @map("position_sec")
+  durationSec Float    @default(0) @map("duration_sec")
+  percent     Float    @default(0)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  user    Profile      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  series  VideoSeries  @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+  episode VideoEpisode @relation(fields: [episodeId], references: [id], onDelete: Cascade)
+  @@id([userId, episodeId])
+  @@index([userId, updatedAt])
+  @@map("watch_progress")
+}
+
+model WatchHistory {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  seriesId  String   @map("series_id") @db.Uuid
+  episodeId String   @map("episode_id") @db.Uuid
+  watchedAt DateTime @default(now()) @map("watched_at") @db.Timestamptz(6)
+  user    Profile      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  series  VideoSeries  @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+  episode VideoEpisode @relation(fields: [episodeId], references: [id], onDelete: Cascade)
+  @@unique([userId, episodeId])
+  @@index([userId, watchedAt])
+  @@map("watch_history")
+}
+
+model VideoImportBatch {
+  id             String   @id @default(uuid()) @db.Uuid
+  seriesId       String   @map("series_id") @db.Uuid
+  status         String   @default("PENDING")
+  totalItems     Int      @default(0) @map("total_items")
+  completedItems Int      @default(0) @map("completed_items")
+  failedItems    Int      @default(0) @map("failed_items")
+  profile        String?
+  createdBy      String?  @map("created_by")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  series VideoSeries        @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+  items  VideoImportItem[]
+  jobs   VideoProcessingJob[]
+  @@map("video_import_batches")
+}
+
+model VideoImportItem {
+  id                String    @id @default(uuid()) @db.Uuid
+  batchId           String    @map("batch_id") @db.Uuid
+  episodeId         String?   @map("episode_id") @db.Uuid
+  videoFilename     String?   @map("video_filename")
+  thumbnailFilename String?   @map("thumbnail_filename")
+  stagingObjectKey  String?   @map("staging_object_key")
+  thumbnailObjectKey String?  @map("thumbnail_object_key")
+  episodeNumber     String?   @map("episode_number")
+  seasonNumber      Int       @default(1) @map("season_number")
+  status            String    @default("PENDING")
+  error             String?
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  batch   VideoImportBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  episode VideoEpisode?    @relation(fields: [episodeId], references: [id], onDelete: SetNull)
+  jobs    VideoProcessingJob[]
+  @@index([batchId])
+  @@map("video_import_items")
+}
+
+model VideoProcessingJob {
+  id                  String    @id @default(uuid()) @db.Uuid
+  batchId             String?   @map("batch_id") @db.Uuid
+  importItemId        String?   @map("import_item_id") @db.Uuid
+  episodeId           String    @map("episode_id") @db.Uuid
+  seriesId            String    @map("series_id") @db.Uuid
+  sourceObjectKey     String    @map("source_object_key")
+  stagingProviderId   String?   @map("staging_provider_id") @db.Uuid
+  profile             String    @default("balanced")
+  status              String    @default("QUEUED")
+  stage               String?
+  progressPct         Int       @default(0) @map("progress_pct")
+  retryCount          Int       @default(0) @map("retry_count")
+  leaseWorkerId       String?   @map("lease_worker_id")
+  leaseExpiresAt      DateTime? @map("lease_expires_at") @db.Timestamptz(6)
+  error               String?
+  resultSourceId      String?   @map("result_source_id") @db.Uuid
+  originalSize        BigInt?   @map("original_size") @db.BigInt
+  compressedSize      BigInt?   @map("compressed_size") @db.BigInt
+  bitrateBefore       BigInt?   @map("bitrate_before") @db.BigInt
+  bitrateAfter        BigInt?   @map("bitrate_after") @db.BigInt
+  encodingDurationSec Int?      @map("encoding_duration_sec")
+  validationResult    String?   @map("validation_result")
+  startedAt           DateTime? @map("started_at") @db.Timestamptz(6)
+  completedAt         DateTime? @map("completed_at") @db.Timestamptz(6)
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  batch       VideoImportBatch? @relation(fields: [batchId], references: [id], onDelete: SetNull)
+  importItem  VideoImportItem?  @relation(fields: [importItemId], references: [id], onDelete: Cascade)
+  episode     VideoEpisode      @relation(fields: [episodeId], references: [id], onDelete: Cascade)
+  series      VideoSeries       @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+  resultSource VideoSource?     @relation(fields: [resultSourceId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@map("video_processing_jobs")
 }
