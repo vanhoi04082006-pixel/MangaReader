@@ -26,7 +26,7 @@ import { EmptyState, ErrorState } from "@/components/common/states";
 import { api } from "@/lib/client/api";
 import { navigate } from "@/lib/client/hash-router";
 import { useVideoSeriesDetail } from "@/hooks/queries";
-import { formatDuration } from "@/features/cinema/cinema-shared";
+import { episodeLabel, formatDuration } from "@/features/cinema/cinema-shared";
 import type { PlaybackDto } from "@/types";
 import { cn } from "@/lib/utils";
 
@@ -355,8 +355,7 @@ export function CinemaWatch({ seriesId, episodeId }: { seriesId: string; episode
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0">
               <h1 className="truncate text-lg font-bold tracking-tight">
-                Tập {data.episodeNumber}
-                {data.title ? <span className="text-muted-foreground"> — {data.title}</span> : null}
+                {episodeLabel(data.episodeNumber, data.title)}
               </h1>
               <p className="text-sm text-muted-foreground">{detail.data?.title}</p>
             </div>
@@ -391,17 +390,17 @@ export function CinemaWatch({ seriesId, episodeId }: { seriesId: string; episode
                     isCurrent ? "border-primary/60 bg-accent" : "border-border bg-card hover:border-primary/40"
                   )}
                 >
-                  <span className="relative h-12 w-20 shrink-0 overflow-hidden rounded-md bg-muted">
+                  <span className="relative h-12 w-20 shrink-0 overflow-hidden rounded-md bg-black">
                     {e.thumbnailUrl ? (
-                      <img src={e.thumbnailUrl} alt="" loading="lazy" className="h-full w-full object-cover" />
+                      <img src={e.thumbnailUrl} alt="" loading="lazy" className="h-full w-full object-contain" />
                     ) : (
                       <span className="flex h-full items-center justify-center text-[10px] text-muted-foreground">Tập {e.episodeNumber}</span>
                     )}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-semibold">
-                      {e.seasonNumber > 1 ? `S${e.seasonNumber} · ` : ""}Tập {e.episodeNumber}
-                      {e.title ? ` — ${e.title}` : ""}
+                      {e.seasonNumber > 1 ? `S${e.seasonNumber} · ` : ""}
+                      {episodeLabel(e.episodeNumber, e.title)}
                     </span>
                     <span className="block text-xs tabular-nums text-muted-foreground">{formatDuration(e.durationSec)}</span>
                   </span>

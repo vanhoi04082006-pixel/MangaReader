@@ -815,7 +815,13 @@ export async function markItemUploaded(
       .select("id")
       .single();
     if (srcErr) throw new ApiError(`Đăng ký nguồn phát trực tiếp thất bại: ${srcErr.message}`, 500);
-    await supabase.from("video_episodes").update({ processing_status: "READY", updated_at: new Date().toISOString() }).eq("id", ep.id);
+    // Tu dong xuat ban tap khi bo phim da xuat ban — tranh loi 404 "Tap chua duoc xuat ban" luc phat
+    const { data: seriesRow } = await supabase.from("video_series").select("is_published").eq("id", ep.series_id).maybeSingle();
+    await supabase.from("video_episodes").update({
+      processing_status: "READY",
+      is_published: Boolean((seriesRow as { is_published?: boolean } | null)?.is_published),
+      updated_at: new Date().toISOString(),
+    }).eq("id", ep.id);
     await supabase.from("video_import_items").update({
       staging_object_key: input.stagingObjectKey,
       thumbnail_object_key: input.thumbnailObjectKey ?? null,
