@@ -250,38 +250,12 @@
 }
 
 /* ============================================================
-   CINEMA SCOPE — trai nghiem xem phim tach biet.
-   Ghi de token trong pham vi nay (dark cinematic trung tinh +
-   do son thuong hieu), khong dung den theme Manga ben ngoai.
-   Cac utility dung var(--...) se tu nhan cap gia tri nay.
+   CINEMA SCOPE — Cinema dung CHUNG theme voi Manga (dong bo mau sac
+   theo lua chon sang/toi cua nguoi dung), chi tach biet layout/nav/
+   trai nghiem xem — khong con bang mau ghi de rieng (da go bo).
+   Class duoc giu lai lam moc danh dau vung Cinema.
    ============================================================ */
 .cinema-scope {
-  --background: oklch(0.145 0.004 285);
-  --foreground: oklch(0.94 0.004 285);
-  --card: oklch(0.195 0.005 285);
-  --card-foreground: oklch(0.94 0.004 285);
-  --popover: oklch(0.22 0.005 285);
-  --popover-foreground: oklch(0.94 0.004 285);
-  --primary: oklch(0.665 0.175 38);
-  --primary-foreground: oklch(0.2 0.02 45);
-  --secondary: oklch(0.26 0.005 285);
-  --secondary-foreground: oklch(0.9 0.004 285);
-  --muted: oklch(0.245 0.004 285);
-  --muted-foreground: oklch(0.72 0.006 285);
-  --accent: oklch(0.285 0.006 285);
-  --accent-foreground: oklch(0.94 0.004 285);
-  --destructive: oklch(0.62 0.2 26);
-  --border: oklch(0.3 0.005 285);
-  --input: oklch(0.3 0.005 285);
-  --ring: oklch(0.665 0.175 38);
-  --sidebar: oklch(0.17 0.004 285);
-  --sidebar-foreground: oklch(0.94 0.004 285);
-  --sidebar-primary: oklch(0.665 0.175 38);
-  --sidebar-primary-foreground: oklch(0.2 0.02 45);
-  --sidebar-accent: oklch(0.27 0.005 285);
-  --sidebar-accent-foreground: oklch(0.94 0.004 285);
-  --sidebar-border: oklch(0.29 0.004 285);
-  --sidebar-ring: oklch(0.665 0.175 38);
   background-color: var(--background);
   color: var(--foreground);
 }

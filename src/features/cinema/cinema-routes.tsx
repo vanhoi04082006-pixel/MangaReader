@@ -9,7 +9,7 @@ import { CinemaShell } from "@/features/cinema/cinema-shell";
 import { CinemaHome } from "@/features/cinema/cinema-home";
 import { CinemaLibrary } from "@/features/cinema/cinema-library";
 import { CinemaDetail } from "@/features/cinema/cinema-detail";
-import { CinemaFavorites, CinemaHistory } from "@/features/cinema/cinema-user";
+import { CinemaAccount, CinemaFavorites, CinemaHistory } from "@/features/cinema/cinema-user";
 
 const CinemaWatch = lazy(async () => {
   const m = await import("@/features/cinema/cinema-watch");
@@ -43,6 +43,9 @@ export function CinemaRoutes({ segments }: { segments: string[] }) {
       break;
     case "history":
       content = <CinemaHistory />;
+      break;
+    case "account":
+      content = <CinemaAccount />;
       break;
     case "series":
       content = third ? <CinemaDetail seriesId={third} /> : <NotFound />;

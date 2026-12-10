@@ -34,30 +34,42 @@ export function CinemaHome() {
       {featured.isLoading ? (
         <Skeleton className="h-[340px] w-full rounded-xl sm:h-[420px]" />
       ) : hero ? (
-        <section aria-label="Phim nổi bật" className="relative overflow-hidden rounded-xl border border-border">
+        <section aria-label="Phim nổi bật" className="relative overflow-hidden rounded-xl border border-border bg-card">
+          {/* Nen am mo (blur) tu chinh anh bia — poster chinh van hien thi tron ven ben duoi */}
           {hero.coverUrl && (
-            <img src={hero.coverUrl} alt="" aria-hidden className="absolute inset-0 h-full w-full object-cover opacity-45" />
+            <img src={hero.coverUrl} alt="" aria-hidden className="absolute inset-0 h-full w-full scale-110 object-cover opacity-25 blur-md" />
           )}
-          <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-transparent" />
-          <div className="relative flex min-h-[340px] flex-col justify-end p-5 sm:min-h-[420px] sm:p-8">
-            <p className="text-xs font-bold uppercase tracking-[0.2em] text-primary">Cinema · Nổi bật</p>
-            <h1 className="mt-2 max-w-2xl text-3xl font-extrabold leading-tight tracking-tight text-white sm:text-5xl">
-              {hero.title}
-            </h1>
-            <p className="mt-2 line-clamp-2 max-w-xl text-sm text-white/80 sm:text-base">
-              {hero.description || hero.genres.join(" · ")}
-            </p>
-            <div className="mt-5 flex flex-wrap items-center gap-2">
-              <a
-                href={`#/cinema/series/${hero.id}`}
-                className="press-feedback inline-flex items-center gap-2 rounded-md bg-primary px-5 py-2.5 text-sm font-bold text-primary-foreground transition-opacity hover:opacity-90"
-              >
-                <Play className="h-4.5 w-4.5 fill-current" aria-hidden />
-                Xem ngay
-              </a>
-              <span className="text-sm text-white/75">
-                {hero.episodeCount} tập{hero.releaseYear ? ` · ${hero.releaseYear}` : ""}
-              </span>
+          <div className="absolute inset-0 bg-gradient-to-r from-background/95 via-background/70 to-background/30" />
+          <div className="relative flex items-center gap-5 p-5 sm:gap-8 sm:p-8">
+            {hero.coverUrl ? (
+              <div className="w-32 shrink-0 overflow-hidden rounded-lg border border-border shadow-lg sm:w-48">
+                <img src={hero.coverUrl} alt={`Poster ${hero.title}`} className="aspect-[2/3] h-full w-full object-cover" />
+              </div>
+            ) : (
+              <div className="flex aspect-[2/3] w-32 shrink-0 items-center justify-center rounded-lg border border-border bg-muted p-3 text-center text-sm font-semibold sm:w-48">
+                {hero.title}
+              </div>
+            )}
+            <div className="min-w-0">
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-primary">Cinema · Nổi bật</p>
+              <h1 className="mt-2 line-clamp-2 text-2xl font-extrabold leading-tight tracking-tight sm:text-4xl">
+                {hero.title}
+              </h1>
+              <p className="mt-2 line-clamp-3 max-w-xl text-sm text-muted-foreground sm:text-base">
+                {hero.description || hero.genres.join(" · ")}
+              </p>
+              <div className="mt-5 flex flex-wrap items-center gap-2">
+                <a
+                  href={`#/cinema/series/${hero.id}`}
+                  className="press-feedback inline-flex items-center gap-2 rounded-md bg-primary px-5 py-2.5 text-sm font-bold text-primary-foreground transition-opacity hover:opacity-90"
+                >
+                  <Play className="h-4.5 w-4.5 fill-current" aria-hidden />
+                  Xem ngay
+                </a>
+                <span className="text-sm text-muted-foreground">
+                  {hero.episodeCount} tập{hero.releaseYear ? ` · ${hero.releaseYear}` : ""}
+                </span>
+              </div>
             </div>
           </div>
         </section>
