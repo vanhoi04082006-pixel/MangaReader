@@ -91,10 +91,17 @@ export const PATCH = withErrorHandling<Ctx>(async (req, ctx) => {
   if (input.freeQuotaGb !== undefined) update.free_quota_bytes = gbToBytes(input.freeQuotaGb);
   if (input.quotaGb !== undefined) update.quota_bytes = gbToBytes(input.quotaGb);
   if (input.thresholdGb !== undefined) update.threshold_bytes = gbToBytes(input.thresholdGb);
+  // Bytes chinh xac thang truong GB
+  if (input.freeQuotaBytes !== undefined) update.free_quota_bytes = input.freeQuotaBytes;
+  if (input.quotaBytes !== undefined) update.quota_bytes = input.quotaBytes;
+  if (input.thresholdBytes !== undefined) update.threshold_bytes = input.thresholdBytes;
 
   // Kiem tra cheo threshold <= quota neu chi sua mot trong hai
-  const newQuota = input.quotaGb !== undefined ? gbToBytes(input.quotaGb) : provider.quotaBytes;
-  const newThreshold = input.thresholdGb !== undefined ? gbToBytes(input.thresholdGb) : provider.thresholdBytes;
+  const newQuota =
+    input.quotaBytes ?? (input.quotaGb !== undefined ? gbToBytes(input.quotaGb) : provider.quotaBytes);
+  const newThreshold =
+    input.thresholdBytes ??
+    (input.thresholdGb !== undefined ? gbToBytes(input.thresholdGb) : provider.thresholdBytes);
   if (newThreshold > newQuota) {
     return fail("Ngưỡng ngừng upload phải nhỏ hơn hoặc bằng hạn mức cấu hình.", 400, "bad_threshold");
   }
