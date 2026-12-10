@@ -9,6 +9,8 @@ import { useQuery } from "@tanstack/react-query";
 import {
   Check,
   ChevronLeft,
+  Lock,
+  LockOpen,
   ChevronRight,
   Loader2,
   Maximize,
@@ -51,6 +53,7 @@ export function CinemaWatch({ seriesId, episodeId }: { seriesId: string; episode
   const [controlsVisible, setControlsVisible] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [locked, setLocked] = useState(false);
   const [videoError, setVideoError] = useState(false);
   const [autoNext] = useState(() => {
     try { return localStorage.getItem("mr-cinema-autonext") === "1"; } catch { return false; }
@@ -116,17 +119,19 @@ export function CinemaWatch({ seriesId, episodeId }: { seriesId: string; episode
   }, [playing, pokeControls]);
 
   const togglePlay = useCallback(() => {
+    if (locked) return;
     const v = videoRef.current;
     if (!v) return;
     if (v.paused) { void v.play().catch(() => undefined); }
     else { v.pause(); void saveProgress(); }
-  }, [saveProgress]);
+  }, [saveProgress, locked]);
 
   const seekBy = useCallback((delta: number) => {
+    if (locked) return;
     const v = videoRef.current;
     if (!v || !Number.isFinite(v.duration)) return;
     v.currentTime = Math.min(v.duration, Math.max(0, v.currentTime + delta));
-  }, []);
+  }, [locked]);
 
   const goNext = useCallback(() => {
     if (data?.nextEpisodeId) navigate(`/cinema/watch/${seriesId}/${data.nextEpisodeId}`);
@@ -138,8 +143,22 @@ export function CinemaWatch({ seriesId, episodeId }: { seriesId: string; episode
   const toggleFullscreen = useCallback(() => {
     const wrap = wrapRef.current;
     if (!wrap) return;
-    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
-    else void wrap.requestFullscreen().catch(() => undefined);
+    if (document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => undefined);
+      try { (screen.orientation as any)?.unlock?.(); } catch {}
+      return;
+    }
+    const lockLandscape = () => {
+      try {
+        const p = (screen.orientation as any)?.lock?.("landscape") as Promise<void> | undefined;
+        if (p?.catch) p.catch(() => undefined);
+      } catch {}
+    };
+    try {
+      const r = wrap.requestFullscreen() as unknown as Promise<void> | undefined;
+      if (r?.then) r.then(lockLandscape).catch(() => undefined);
+      else lockLandscape();
+    } catch {}
   }, []);
 
   // Dong bo icon nut phong to voi trang thai thuc te (ke ca khi thoat bang Esc)
@@ -148,6 +167,11 @@ export function CinemaWatch({ seriesId, episodeId }: { seriesId: string; episode
       const fs = Boolean(document.fullscreenElement);
       setIsFullscreen(fs);
       if (fs) pokeControls();
+      else {
+        try { (screen.orientation as any)?.unlock?.(); } catch {}
+        setLocked(false);
+        setShowSettings(false);
+      }
     };
     document.addEventListener("fullscreenchange", onFsChange);
     return () => document.removeEventListener("fullscreenchange", onFsChange);
@@ -158,6 +182,7 @@ export function CinemaWatch({ seriesId, episodeId }: { seriesId: string; episode
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
+      if (locked) return;
       const v = videoRef.current;
       if (!v) return;
       switch (e.key.toLowerCase()) {
@@ -214,11 +239,12 @@ export function CinemaWatch({ seriesId, episodeId }: { seriesId: string; episode
               "group relative aspect-video overflow-hidden bg-black",
               // Mobile: player tran canh man hinh (bo padding cua shell); desktop bo goc tron nhu cu
               isFullscreen ? "rounded-none" : "-mx-3 rounded-none sm:mx-0 sm:rounded-xl",
-              !controlsVisible && playing && "cursor-none"
+              (!controlsVisible || locked) && playing && "cursor-none"
             )}
             onMouseMove={pokeControls}
             onTouchStart={pokeControls}
             onDoubleClick={() => {
+              if (locked) return;
               // Tren mobile double-tap la thao tac tua ±10s — chi phong to bang double-click tren desktop
               if (window.matchMedia("(max-width: 1023px)").matches) return;
               toggleFullscreen();
@@ -247,11 +273,11 @@ export function CinemaWatch({ seriesId, episodeId }: { seriesId: string; episode
 
             {/* Vung cham truot tren mobile: trai/phai tua 10s */}
             <button
-              type="button" aria-label="Tua lại 10 giây" className="absolute inset-y-0 left-0 w-1/3 lg:hidden"
+              type="button" aria-label="Tua lại 10 giây" className={cn("absolute inset-y-0 left-0 w-1/3 lg:hidden", locked && "pointer-events-none")}
               onDoubleClick={() => seekBy(-10)}
             />
             <button
-              type="button" aria-label="Tua tới 10 giây" className="absolute inset-y-0 right-0 w-1/3 lg:hidden"
+              type="button" aria-label="Tua tới 10 giây" className={cn("absolute inset-y-0 right-0 w-1/3 lg:hidden", locked && "pointer-events-none")}
               onDoubleClick={() => seekBy(10)}
             />
 
@@ -271,7 +297,7 @@ export function CinemaWatch({ seriesId, episodeId }: { seriesId: string; episode
               </div>
             )}
 
-            {!playing && !buffering && !videoError && (
+            {!playing && !buffering && !videoError && !locked && (
               <button
                 type="button"
                 onClick={togglePlay}
@@ -284,11 +310,30 @@ export function CinemaWatch({ seriesId, episodeId }: { seriesId: string; episode
               </button>
             )}
 
+            {/* Khoa man hinh: cham nut o khoe de an moi thao tac; chi con nut mo khoa */}
+            {locked || controlsVisible || !playing ? (
+              <button
+                type="button"
+                onClick={() => {
+                  if (locked) { setLocked(false); pokeControls(); }
+                  else { setLocked(true); setShowSettings(false); }
+                }}
+                aria-label={locked ? "Mở khóa màn hình" : "Khóa màn hình"}
+                title={locked ? "Mở khóa màn hình" : "Khóa màn hình"}
+                className={cn(
+                  "absolute left-3 top-1/2 z-10 -translate-y-1/2 rounded-full bg-black/55 p-2.5 text-white backdrop-blur-sm transition-opacity hover:bg-black/75",
+                  locked ? "opacity-70 hover:opacity-100" : "opacity-100"
+                )}
+              >
+                {locked ? <LockOpen className="h-5 w-5" aria-hidden /> : <Lock className="h-5 w-5" aria-hidden />}
+              </button>
+            ) : null}
+
             {/* Thanh dieu khien: thanh tien trinh sat mep duoi video, hang nut o duoi — nut nao cung thay tren mobile */}
             <div
               className={cn(
                 "absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent px-3 pb-2 pt-12 transition-opacity duration-200",
-                controlsVisible || !playing ? "opacity-100" : "pointer-events-none opacity-0"
+                !locked && (controlsVisible || !playing) ? "opacity-100" : "pointer-events-none opacity-0"
               )}
             >
               <input
