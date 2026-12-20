@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { useAuthStore } from "@/store/auth-store";
 import { ApiClientError } from "@/lib/client/api";
 import { navigate } from "@/lib/client/hash-router";
+import { TurnstileWidget, turnstileConfigured } from "@/features/auth/turnstile-widget";
 
 /**
  * Đăng ký tài khoản mở cho mọi người.
@@ -22,6 +23,7 @@ export function RegisterView() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState("");
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -34,9 +36,13 @@ export function RegisterView() {
       setError("Mật khẩu nhập lại không khớp.");
       return;
     }
+    if (turnstileConfigured() && !turnstileToken) {
+      setError("Vui lòng hoàn tất xác minh chống bot.");
+      return;
+    }
     setLoading(true);
     try {
-      await register(email.trim(), password);
+      await register(email.trim(), password, turnstileToken || undefined);
       navigate("/", { replace: true });
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : "Không kết nối được máy chủ. Vui lòng thử lại.");
@@ -149,6 +155,8 @@ export function RegisterView() {
               {error}
             </motion.p>
           )}
+
+          <TurnstileWidget onToken={setTurnstileToken} />
 
           <Button type="submit" className="h-11 w-full rounded-full text-[15px] font-semibold" disabled={loading}>
             {loading ? (
