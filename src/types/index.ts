@@ -426,6 +426,29 @@ export interface Paginated<T> {
   totalPages: number;
 }
 
+// ---------------- Community DTOs ------------------------------
+
+export interface CommentDto {
+  id: string;
+  userId: string;
+  content: string;
+  authorName: string;
+  createdAt: string;
+}
+
+export interface CommentsPageDto {
+  items: CommentDto[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface RatingSummaryDto {
+  average: number;
+  count: number;
+  mine: number | null;
+}
+
 export interface CoverUrlCacheEntry {
   key: string;
   url: string;
