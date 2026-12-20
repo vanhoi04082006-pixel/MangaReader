@@ -21,6 +21,7 @@ import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { getEnv, type AuthProvider } from "@/lib/env";
 import { sbGetUser, SupabaseAuthError } from "@/lib/supabase-auth";
+import { verifySupabaseJwt } from "@/lib/supabase-jwt";
 import { verifyActiveSession } from "@/lib/session-verify";
 
 const IS_PROD_RUNTIME = process.env.NODE_ENV === "production";
@@ -153,6 +154,17 @@ export async function getSessionUser(req: NextRequest): Promise<SessionUser | nu
     const key = cacheKey(token);
     const cached = verifyCache.get(key);
     if (cached && cached.expiresAt > Date.now()) return cached.user;
+
+    // 1) Xac minh chu ky cuc bo (JWKS cache 1h) — khong goi mang moi request.
+    //    Khong biet session da thu hoi chua; thao tac pha hoai dung ban strict.
+    const local = await verifySupabaseJwt(token);
+    if (local?.sub) {
+      const sessionUser = { id: local.sub, email: local.email ?? "" };
+      cachePut(token, sessionUser);
+      return sessionUser;
+    }
+
+    // 2) Fallback: xac minh voi Supabase (token dinh dang khac / JWKS tam loi).
     const user = await sbGetUser(token);
     if (!user) {
       verifyCache.delete(key);
