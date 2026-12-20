@@ -6,6 +6,7 @@
 
 import { supabase } from "@/lib/supabase";
 import { ApiError } from "@/lib/api";
+import { mediaCacheUrl } from "@/lib/media-cache";
 import { notifyFollowers } from "@/services/community-service";
 import {
   confirmFinalizedObjects,
@@ -204,7 +205,9 @@ export async function getSeries(id: string, opts: { publishedOnly?: boolean } = 
   const { data: eps } = await eq;
 
   const thumbKeys = (eps ?? []).map((e: any) => e.thumbnail_key).filter(Boolean) as string[];
-  const thumbUrls = thumbKeys.length ? await presignGetManyForKeys(thumbKeys.map((k) => ({ key: k }))) : [];
+  const thumbUrls = thumbKeys.length
+    ? (await presignGetManyForKeys(thumbKeys.map((k) => ({ key: k })))).map(mediaCacheUrl)
+    : [];
   const thumbMap = new Map(thumbKeys.map((k, i) => [k, thumbUrls[i] ?? null]));
 
   const [withCover] = await attachCovers([seriesDto(row, genreMap.get(id) ?? [], (eps ?? []).length, null)]);

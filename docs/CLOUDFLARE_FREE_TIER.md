@@ -26,16 +26,16 @@ Chặn bot tạo tài khoản hàng loạt ở trang đăng ký.
    - `TURNSTILE_SECRET_KEY=<secret-key>` (chỉ server: Vercel + `.env`)
 4. Deploy lại. Chưa đặt key thì form đăng ký chạy như hiện tại (không chặn).
 
-## 3. Workers + Cache API — BƯỚC TIẾP THEO (cần Cloudflare API token)
+## 3. Workers + Cache API — ĐÃ TRIỂN KHAI
 
-Mục tiêu: đặt một Worker trước R2 để **cache media ở biên (edge)** cho hàng trăm người xem cùng lúc, dùng Cache API (miễn phí 100.000 request/ngày).
+Worker `media-cache` đã deploy tại `https://media-cache.vanhoi04082006.workers.dev` (mã nguồn: `workers/media-cache/worker.js`, deploy: `bun run scripts/deploy-media-worker.mjs`).
 
-Khi có `CLOUDFLARE_API_TOKEN` (quyền Workers + R2):
-- Worker kiểm tra token ngắn hạn (HMAC) do app ký, rồi đọc object từ R2 binding.
-- Trả `Cache-Control` dài hạn + cache theo `Range` cho video → giảm request tới bucket.
-- App đổi URL media từ presigned R2 sang URL worker.
+- Nhận `?u=<presigned R2/B2 URL>`; chỉ chấp nhận host R2/B2 và URL có chữ ký (không phải proxy mở).
+- Cache theo pathname (bỏ query chữ ký) qua **Cache API** → người xem sau / lần sau hưởng cache biên, giảm request và băng thông tới kho.
+- Request có `Range` (video) được chuyển tiếp nguyên vẹn, không cache.
+- App dùng worker khi `MEDIA_CACHE_BASE` được đặt (ảnh bìa, trang truyện, thumbnail phim). Đã kiểm chứng thực tế: lần 1 `MISS`, lần 2 `HIT` cho cả R2 và B2.
 
-Hiện chưa triển khai vì cần token/route thuộc tài khoản Cloudflare (không có trong `.env` của máy).
+Hạn mức miễn phí: 100.000 request/ngày. Cache hit vẫn tính request nên chỉ bọc ảnh (không bọc video).
 
 ## 4. R2 Custom Domain + Cache Rules
 
@@ -52,7 +52,7 @@ Miễn phí, không cần cookie: thêm script beacon vào layout nếu cần th
 | Dịch vụ | Trạng thái |
 |---|---|
 | R2 (lưu trữ + egress) | ✅ đang dùng |
+| Workers + Cache API | ✅ đã deploy (`media-cache`), app đang dùng |
 | Turnstile | ✅ code sẵn sàng, cần tạo key để bật |
-| Workers + Cache API | 📋 kế hoạch, cần API token |
-| R2 custom domain / CDN | 📋 kế hoạch, cần cấu hình dashboard |
+| R2 custom domain / CDN | 📋 tùy chọn (chưa có zone/domain trên tài khoản) |
 | Web Analytics | 📋 tùy chọn |

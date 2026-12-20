@@ -6,6 +6,7 @@
 
 import { supabase } from "@/lib/supabase";
 import { ApiError } from "@/lib/api";
+import { mediaCacheUrl } from "@/lib/media-cache";
 import { notifyFollowers } from "@/services/community-service";
 import {
   confirmFinalizedObjects,
@@ -585,7 +586,8 @@ export async function getReaderPayload(
   ]);
 
   const pages = pagesRows;
-  const urls = await presignGetManyForKeys(pages.map((p: any) => ({ key: p.object_key })));
+  // Boc qua Worker cache media (neu cau hinh) — anh trang truyen cache o bien
+  const urls = (await presignGetManyForKeys(pages.map((p: any) => ({ key: p.object_key })))).map(mediaCacheUrl);
 
   const idx = order.findIndex((c) => c.id === chapterId);
   const prev = idx > 0 ? order[idx - 1] : null;

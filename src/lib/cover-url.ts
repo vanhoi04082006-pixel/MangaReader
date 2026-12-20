@@ -5,6 +5,7 @@
 // =============================================================
 
 import { presignGetManyForKeys } from "@/lib/storage/manager";
+import { mediaCacheUrl } from "@/lib/media-cache";
 
 export async function attachCoverUrls<T extends { coverImageKey: string | null }>(
   items: T[]
@@ -15,7 +16,7 @@ export async function attachCoverUrls<T extends { coverImageKey: string | null }
   if (keys.length === 0) {
     return items.map((i) => ({ ...i, coverUrl: null }));
   }
-  const urls = await presignGetManyForKeys(keys.map((k) => ({ key: k })));
+  const urls = (await presignGetManyForKeys(keys.map((k) => ({ key: k })))).map(mediaCacheUrl);
   const urlMap = new Map(keys.map((k, i) => [k, urls[i]]));
   return items.map((i) => ({ ...i, coverUrl: i.coverImageKey ? urlMap.get(i.coverImageKey) ?? null : null }));
 }
