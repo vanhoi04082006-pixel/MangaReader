@@ -144,6 +144,13 @@ class GenericS3Adapter implements StorageProviderAdapter {
   readonly providerType: ProviderType;
   private readonly client: S3Client;
   private readonly bucket: string;
+  /**
+   * Cache URL da ky theo object key de URL ON DINH trong khung han cua no:
+   * trinh duyet moi cache duoc anh/video giua cac lan mo (URL doi moi lan
+   * thi cache vo dung). TTL = expiresIn - 10 phut du an toan.
+   */
+  private readonly presignGetCache = new Map<string, { url: string; at: number; ttlMs: number }>();
+  private static readonly PRESIGN_CACHE_MAX = 2000;
 
   constructor(private readonly config: ProviderConnectionConfig) {
     this.providerType = config.providerType;
@@ -211,14 +218,22 @@ class GenericS3Adapter implements StorageProviderAdapter {
   }
 
   async presignGet(key: string, expiresIn?: number): Promise<string> {
+    const ttlSec = expiresIn ?? 3600;
+    const cached = this.presignGetCache.get(key);
+    if (cached && Date.now() - cached.at < cached.ttlMs) return cached.url;
+
     const cmd = new GetObjectCommand({
       Bucket: this.bucket,
       Key: key,
       // Ghi de Cache-Control khi doc: trinh duyet cache duoc theo signed URL
-      // (URL doi moi lan -> an toan), giam request egress toi provider.
+      // (voi URL on dinh ben duoi), giam request egress toi provider.
       ResponseCacheControl: DEFAULT_GET_CACHE_CONTROL,
     });
-    return getSignedUrl(this.client, cmd, { expiresIn: expiresIn ?? 3600 });
+    const url = await getSignedUrl(this.client, cmd, { expiresIn: ttlSec });
+
+    if (this.presignGetCache.size >= GenericS3Adapter.PRESIGN_CACHE_MAX) this.presignGetCache.clear();
+    this.presignGetCache.set(key, { url, at: Date.now(), ttlMs: Math.max(0, ttlSec * 1000 - 10 * 60 * 1000) });
+    return url;
   }
 
   async putObject(params: {

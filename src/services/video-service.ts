@@ -633,38 +633,46 @@ export async function listVideoFavorites(userId: string) {
 export async function getPlayback(episodeId: string, userId: string) {
   const { data: ep } = await supabase.from("video_episodes").select("*").eq("id", episodeId).maybeSingle();
   if (!ep) throw new ApiError("Không tìm thấy tập phim.", 404, "not_found");
-  const { data: series } = await supabase.from("video_series").select("*").eq("id", ep.series_id).maybeSingle();
+
+  // Cac truy van doc lap sau khi co ep -> chay song song (giam do tre tich luy)
+  const [seriesRes, sourcesRes, siblingsRes, progressRes] = await Promise.all([
+    supabase.from("video_series").select("*").eq("id", ep.series_id).maybeSingle(),
+    supabase
+      .from("video_sources")
+      .select("*")
+      .eq("episode_id", episodeId)
+      .eq("processing_status", "READY")
+      .order("is_playback_primary", { ascending: false })
+      .order("created_at", { ascending: false }),
+    supabase
+      .from("video_episodes")
+      .select("id, season_number, episode_sort")
+      .eq("series_id", ep.series_id)
+      .eq("is_published", true)
+      .order("season_number", { ascending: true })
+      .order("episode_sort", { ascending: true }),
+    supabase
+      .from("watch_progress")
+      .select("position_sec, percent")
+      .eq("user_id", userId)
+      .eq("episode_id", episodeId)
+      .maybeSingle(),
+  ]);
+  const series = seriesRes.data;
   if (series?.is_published && !ep.is_published) throw new ApiError("Tập chưa được xuất bản.", 404, "not_found");
 
-  const { data: sources } = await supabase
-    .from("video_sources")
-    .select("*")
-    .eq("episode_id", episodeId)
-    .eq("processing_status", "READY")
-    .order("is_playback_primary", { ascending: false })
-    .order("created_at", { ascending: false });
+  const sources = sourcesRes.data;
   const primary = (sources ?? [])[0];
   if (!primary) throw new ApiError("Tập chưa có nguồn phát sẵn sàng.", 404, "no_source");
 
   const [url] = await presignGetManyForKeys([{ key: primary.object_key, providerId: primary.storage_provider_id ?? null }]);
 
-  const { data: siblings } = await supabase
-    .from("video_episodes")
-    .select("id, season_number, episode_sort")
-    .eq("series_id", ep.series_id)
-    .eq("is_published", true)
-    .order("season_number", { ascending: true })
-    .order("episode_sort", { ascending: true });
+  const siblings = siblingsRes.data;
   const idx = (siblings ?? []).findIndex((s: any) => s.id === episodeId);
   const prev = idx > 0 ? siblings![idx - 1] : null;
   const next = idx >= 0 && idx + 1 < (siblings ?? []).length ? siblings![idx + 1] : null;
 
-  const { data: progress } = await supabase
-    .from("watch_progress")
-    .select("position_sec, percent")
-    .eq("user_id", userId)
-    .eq("episode_id", episodeId)
-    .maybeSingle();
+  const progress = progressRes.data;
 
   return {
     episodeId: ep.id,
