@@ -148,3 +148,156 @@ export async function setRating(params: {
   if (error) throw new ApiError(`Gửi đánh giá thất bại: ${error.message}`, 500);
   return getRatingSummary(params.targetType, params.targetId, params.userId);
 }
+
+// ---------------- Theo doi + thong bao -------------------------
+
+export const FOLLOW_TARGET_TYPES = ["manga", "video_series"] as const;
+export type FollowTargetType = (typeof FOLLOW_TARGET_TYPES)[number];
+
+export async function getFollowState(
+  userId: string,
+  targetType: FollowTargetType,
+  targetId: string
+): Promise<{ following: boolean; count: number }> {
+  const [mine, all] = await Promise.all([
+    supabase.from("follows").select("user_id").eq("user_id", userId).eq("target_type", targetType).eq("target_id", targetId).maybeSingle(),
+    supabase.from("follows").select("*", { count: "exact", head: true }).eq("target_type", targetType).eq("target_id", targetId),
+  ]);
+  return { following: Boolean(mine.data), count: all.count ?? 0 };
+}
+
+/** Bat/tat theo doi; tra ve trang thai sau khi doi. */
+export async function toggleFollow(
+  userId: string,
+  targetType: FollowTargetType,
+  targetId: string
+): Promise<{ following: boolean }> {
+  await assertTargetExists(targetType, targetId);
+  const { data } = await supabase
+    .from("follows")
+    .select("user_id")
+    .eq("user_id", userId)
+    .eq("target_type", targetType)
+    .eq("target_id", targetId)
+    .maybeSingle();
+  if (data) {
+    const { error } = await supabase
+      .from("follows")
+      .delete()
+      .eq("user_id", userId)
+      .eq("target_type", targetType)
+      .eq("target_id", targetId);
+    if (error) throw new ApiError(`Bỏ theo dõi thất bại: ${error.message}`, 500);
+    return { following: false };
+  }
+  const { error } = await supabase.from("follows").insert({ user_id: userId, target_type: targetType, target_id: targetId });
+  if (error) throw new ApiError(`Theo dõi thất bại: ${error.message}`, 500);
+  return { following: true };
+}
+
+export interface FollowedItem {
+  targetType: FollowTargetType;
+  targetId: string;
+  title: string;
+}
+
+export async function listMyFollows(userId: string): Promise<FollowedItem[]> {
+  const { data, error } = await supabase
+    .from("follows")
+    .select("target_type, target_id, created_at")
+    .eq("user_id", userId)
+    .order("created_at", { ascending: false });
+  if (error) throw new ApiError(`Lấy danh sách theo dõi thất bại: ${error.message}`, 500);
+  const rows = (data ?? []) as Array<{ target_type: FollowTargetType; target_id: string }>;
+  const mangaIds = rows.filter((r) => r.target_type === "manga").map((r) => r.target_id);
+  const seriesIds = rows.filter((r) => r.target_type === "video_series").map((r) => r.target_id);
+  const [mangas, series] = await Promise.all([
+    mangaIds.length ? supabase.from("mangas").select("id, title").in("id", mangaIds) : Promise.resolve({ data: [] as any[] }),
+    seriesIds.length ? supabase.from("video_series").select("id, title").in("id", seriesIds) : Promise.resolve({ data: [] as any[] }),
+  ]);
+  const titleMap = new Map<string, string>();
+  for (const m of (mangas.data ?? []) as any[]) titleMap.set(`manga:${m.id}`, m.title);
+  for (const s of (series.data ?? []) as any[]) titleMap.set(`video_series:${s.id}`, s.title);
+  return rows
+    .map((r) => ({ targetType: r.target_type, targetId: r.target_id, title: titleMap.get(`${r.target_type}:${r.target_id}`) ?? "" }))
+    .filter((r) => r.title);
+}
+
+/** Tao thong bao cho tat ca nguoi dang theo doi 1 bo truyen/phim. Best-effort. */
+export async function notifyFollowers(
+  targetType: FollowTargetType,
+  targetId: string,
+  payload: { type: string; title: string; body?: string | null; link?: string | null }
+): Promise<number> {
+  try {
+    const { data } = await supabase.from("follows").select("user_id").eq("target_type", targetType).eq("target_id", targetId);
+    const userIds = Array.from(new Set(((data ?? []) as Array<{ user_id: string }>).map((r) => r.user_id)));
+    if (userIds.length === 0) return 0;
+    const { error } = await supabase.from("notifications").insert(
+      userIds.map((uid) => ({
+        user_id: uid,
+        type: payload.type,
+        title: payload.title,
+        body: payload.body ?? null,
+        link: payload.link ?? null,
+      }))
+    );
+    if (error) console.error("[community] notify followers failed:", error.message);
+    return userIds.length;
+  } catch (err) {
+    console.error("[community] notify followers error:", err);
+    return 0;
+  }
+}
+
+export interface NotificationRow {
+  id: string;
+  type: string;
+  title: string;
+  body: string | null;
+  link: string | null;
+  readAt: string | null;
+  createdAt: string;
+}
+
+export async function listNotifications(
+  userId: string,
+  page: number,
+  pageSize: number
+): Promise<{ items: NotificationRow[]; total: number; unread: number }> {
+  const from = (page - 1) * pageSize;
+  const [{ data, count, error }, unreadRes] = await Promise.all([
+    supabase
+      .from("notifications")
+      .select("id, type, title, body, link, read_at, created_at", { count: "exact" })
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false })
+      .range(from, from + pageSize - 1),
+    supabase.from("notifications").select("*", { count: "exact", head: true }).eq("user_id", userId).is("read_at", null),
+  ]);
+  if (error) throw new ApiError(`Lấy thông báo thất bại: ${error.message}`, 500);
+  return {
+    items: ((data ?? []) as any[]).map((n) => ({
+      id: n.id,
+      type: n.type,
+      title: n.title,
+      body: n.body,
+      link: n.link,
+      readAt: n.read_at,
+      createdAt: n.created_at,
+    })),
+    total: count ?? 0,
+    unread: unreadRes.count ?? 0,
+  };
+}
+
+export async function markNotificationsRead(userId: string, ids?: string[]): Promise<void> {
+  let q = supabase
+    .from("notifications")
+    .update({ read_at: new Date().toISOString() })
+    .eq("user_id", userId)
+    .is("read_at", null);
+  if (ids && ids.length > 0) q = q.in("id", ids);
+  const { error } = await q;
+  if (error) throw new ApiError(`Cập nhật thông báo thất bại: ${error.message}`, 500);
+}

@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import { useTheme } from "next-themes";
+import { useQuery } from "@tanstack/react-query";
 import {
+  Bell,
   BookOpenText,
   ChevronRight,
   LogOut,
@@ -16,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { useAuthStore } from "@/store/auth-store";
 import { useReaderStore } from "@/store/reader-store";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
+import { api } from "@/lib/client/api";
 import { cn } from "@/lib/utils";
 
 // =============================================================
@@ -121,6 +124,13 @@ export function ProfileView() {
   const reader = useReaderStore();
   const [confirmLogout, setConfirmLogout] = useState(false);
 
+  // Danh sach bo truyen/phim dang theo doi (nhan thong bao khi co noi dung moi)
+  const follows = useQuery({
+    queryKey: ["my-follows"],
+    queryFn: () => api.get<{ items: Array<{ targetType: "manga" | "video_series"; targetId: string; title: string }> }>("/api/follows/mine"),
+  });
+  const followedItems = follows.data?.items ?? [];
+
   const modeLabel = reader.mode === "vertical" ? "Cuộn dọc" : "Từng trang";
 
   return (
@@ -142,9 +152,35 @@ export function ProfileView() {
           <p className="truncate text-[15px] font-semibold">{user?.email}</p>
           <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
             <ShieldCheck className="h-3.5 w-3.5" aria-hidden />
-            Quản trị viên · {provider === "supabase" ? "Supabase Auth" : "Local"}
+            {isAdmin ? "Quản trị viên" : "Thành viên"} · {provider === "supabase" ? "Supabase Auth" : "Local"}
           </p>
         </div>
+      </section>
+
+      {/* Đang theo dõi */}
+      <section className="rounded-2xl border bg-card p-4 sm:p-5" aria-label="Đang theo dõi">
+        <h2 className="mb-2 flex items-center gap-2 text-sm font-bold">
+          <Bell className="h-4 w-4 text-primary" aria-hidden />
+          Đang theo dõi
+        </h2>
+        {followedItems.length === 0 ? (
+          <p className="text-xs text-muted-foreground">
+            Bấm <span className="font-semibold">Theo dõi</span> ở trang truyện hoặc phim để nhận thông báo khi có chương/tập mới.
+          </p>
+        ) : (
+          <ul className="flex flex-wrap gap-1.5">
+            {followedItems.map((f) => (
+              <li key={`${f.targetType}:${f.targetId}`}>
+                <a
+                  href={f.targetType === "manga" ? `#/manga/${f.targetId}` : `#/cinema/series/${f.targetId}`}
+                  className="press-feedback inline-flex items-center gap-1 rounded-full border bg-background px-3 py-1 text-xs font-medium transition-colors hover:border-primary/40 hover:text-primary"
+                >
+                  {f.title}
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
       {/* Giao diện */}

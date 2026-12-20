@@ -7,6 +7,7 @@
 import { useState } from "react";
 import { Clapperboard, Heart, History, House, Search, UserRound } from "lucide-react";
 import { ProductSwitcher } from "@/components/layout/product-switcher";
+import { NotificationsBell } from "@/features/community/notifications-bell";
 import { useHashRoute, navigate } from "@/lib/client/hash-router";
 import { cn } from "@/lib/utils";
 
@@ -74,6 +75,7 @@ export function CinemaShell({ children }: { children: React.ReactNode }) {
             />
           </form>
 
+          <NotificationsBell />
           <ProductSwitcher active="cinema" className="ml-auto shrink-0 sm:ml-0" />
         </div>
       </header>
