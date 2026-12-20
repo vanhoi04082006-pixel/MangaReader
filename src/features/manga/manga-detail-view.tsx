@@ -21,6 +21,8 @@ import { BackButton } from "@/components/common/back-button";
 import { Pagination } from "@/components/common/pagination";
 import { ProgressBar } from "@/components/common/progress-bar";
 import { CoverImage } from "@/components/manga/cover-image";
+import { RatingStars } from "@/features/community/rating-stars";
+import { CommentsSection } from "@/features/community/comments-section";
 import { STATUS_LABELS } from "@/components/manga/manga-card";
 import {
   useManga,
@@ -242,6 +244,8 @@ export function MangaDetailView({ mangaId }: { mangaId: string }) {
               ))}
             </div>
 
+            <RatingStars targetType="manga" targetId={mangaId} className="mt-3" />
+
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-muted-foreground">
               <span className="flex items-center gap-1.5">
                 <BookOpen className="h-3.5 w-3.5" aria-hidden />
@@ -399,6 +403,8 @@ export function MangaDetailView({ mangaId }: { mangaId: string }) {
           />
         )}
       </section>
+
+      <CommentsSection targetType="manga" targetId={mangaId} />
 
       {/* Sticky bottom action (mobile): đọc ngay không cần cuộn lên đầu */}
       {primaryAction() && (

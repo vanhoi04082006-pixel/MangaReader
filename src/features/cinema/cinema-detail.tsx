@@ -13,6 +13,8 @@ import { api } from "@/lib/client/api";
 import { useContinueWatching, useVideoFavorites, useVideoSeriesDetail } from "@/hooks/queries";
 import { toastMutationError } from "@/hooks/queries";
 import { EpisodeCard } from "@/features/cinema/cinema-shared";
+import { RatingStars } from "@/features/community/rating-stars";
+import { CommentsSection } from "@/features/community/comments-section";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
 
@@ -132,6 +134,7 @@ export function CinemaDetail({ seriesId }: { seriesId: string }) {
                 {isFav ? "Đã yêu thích" : "Yêu thích"}
               </Button>
             </div>
+            <RatingStars targetType="video_series" targetId={seriesId} className="mt-3" />
           </div>
         </div>
       </section>
@@ -155,6 +158,8 @@ export function CinemaDetail({ seriesId }: { seriesId: string }) {
           </div>
         )}
       </section>
+
+      <CommentsSection targetType="video_series" targetId={seriesId} />
     </div>
   );
 }
