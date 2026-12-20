@@ -18,17 +18,19 @@ import {
 import { setAuthCookies } from "@/lib/session";
 import { ensureProfile, isAdminAccount } from "@/services/profile-service";
 import { hitRateLimit, clientIp, RATE_LIMITS } from "@/lib/rate-limit";
+import { turnstileEnabled, verifyTurnstile } from "@/lib/turnstile";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export const POST = withErrorHandling(async (req: NextRequest) => {
   assertSameOrigin(req);
-  const { email, password } = await parseBody(
+  const { email, password, turnstileToken } = await parseBody(
     req,
     z.object({
       email: z.string().trim().min(1, "Vui lòng nhập email").email("Email không hợp lệ").max(320),
       password: z.string().min(8, "Mật khẩu phải có ít nhất 8 ký tự").max(200),
+      turnstileToken: z.string().max(3000).optional(),
     })
   );
   const env = getEnv();
@@ -49,6 +51,11 @@ export const POST = withErrorHandling(async (req: NextRequest) => {
       { error: "Bạn đã đăng ký quá nhiều lần, vui lòng thử lại sau.", code: "rate_limited" },
       { status: 429, headers: { "Retry-After": String(Math.max(1, retryAfterSec)) } }
     );
+  }
+
+  // ---- Chong bot: Turnstile (chi khi da cau hinh secret) ----
+  if (turnstileEnabled() && !(await verifyTurnstile(turnstileToken, ip))) {
+    return fail("Xác minh chống bot thất bại. Vui lòng thử lại.", 400, "turnstile_failed");
   }
 
   // ---- Tao tai khoan (Admin API, da xac nhan email) ----

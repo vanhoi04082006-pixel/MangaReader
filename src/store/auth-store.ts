@@ -11,7 +11,7 @@ interface AuthState {
   isAdmin: boolean;
   status: "loading" | "authenticated" | "unauthenticated";
   login: (email: string, password: string) => Promise<void>;
-  register: (email: string, password: string) => Promise<void>;
+  register: (email: string, password: string, turnstileToken?: string) => Promise<void>;
   logout: () => Promise<void>;
   bootstrap: () => Promise<void>;
   forceUnauthenticated: () => void;
@@ -30,8 +30,8 @@ export const useAuthStore = create<AuthState>((set) => ({
     set({ user: res.user, provider: res.provider, isAdmin: Boolean(res.isAdmin), status: "authenticated" });
   },
 
-  register: async (email, password) => {
-    const res = await api.post<AuthResponse>("/api/auth/register", { email, password });
+  register: async (email, password, turnstileToken) => {
+    const res = await api.post<AuthResponse>("/api/auth/register", { email, password, turnstileToken });
     set({ user: res.user, provider: res.provider, isAdmin: Boolean(res.isAdmin), status: "authenticated" });
   },
 
