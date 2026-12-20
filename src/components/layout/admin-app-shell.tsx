@@ -16,6 +16,7 @@ import {
   Sun,
   Tags,
   Upload,
+  Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -65,6 +66,7 @@ const ADMIN_NAV: Array<{ section: string; items: AdminNavItem[] }> = [
   {
     section: "Hệ thống",
     items: [
+      { href: "/admin/users", label: "Người dùng", icon: Users },
       { href: "/admin/storage", label: "Lưu trữ", icon: HardDrive },
       { href: "/admin/settings", label: "Cài đặt hệ thống", icon: Settings },
     ],
@@ -193,6 +195,7 @@ function adminTitle(pathname: string): string {
   if (pathname.startsWith("/admin/mangas")) return "Quản lý truyện";
   if (pathname.startsWith("/admin/upload")) return "Thêm & nhập truyện";
   if (pathname.startsWith("/admin/genres")) return "Thể loại";
+  if (pathname.startsWith("/admin/users")) return "Người dùng";
   if (pathname.startsWith("/admin/storage")) return "Lưu trữ R2";
   if (pathname.startsWith("/admin/settings")) return "Cài đặt hệ thống";
   return "Quản trị";

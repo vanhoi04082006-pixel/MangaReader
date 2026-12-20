@@ -3,7 +3,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ok, fail, withErrorHandling, assertSameOrigin } from "@/lib/api";
 import { getEnv } from "@/lib/env";
-import { sbRefreshGrant } from "@/lib/supabase-auth";
+import { sbRefreshGrant, sbRevokeSession } from "@/lib/supabase-auth";
+import { isAccountBlocked } from "@/services/profile-service";
 import { REFRESH_COOKIE, setAuthCookies, getSessionUser, invalidateSessionCache, ACCESS_COOKIE } from "@/lib/session";
 import { hitRateLimit, clientIp, RATE_LIMITS } from "@/lib/rate-limit";
 
@@ -45,6 +46,12 @@ export const POST = withErrorHandling(async (req: NextRequest) => {
   }
 
   const session = await sbRefreshGrant(refreshToken);
+
+  // Tai khoan bi khoa -> khong cap lai phien
+  if (await isAccountBlocked(session.user.id)) {
+    await sbRevokeSession(session.access_token).catch(() => undefined);
+    return fail("Tài khoản đã bị khóa. Liên hệ quản trị viên.", 403, "account_blocked");
+  }
 
   // Xoa cache cua access token cu (neu co) de khong ton 2 entry
   const oldAccess = req.cookies.get(ACCESS_COOKIE)?.value;

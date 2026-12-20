@@ -20,6 +20,7 @@ import { AdminDashboardView } from "@/features/admin/admin-dashboard";
 import { AdminMangasView } from "@/features/admin/admin-mangas-view";
 import { AdminMangaManageView } from "@/features/admin/admin-manga-manage-view";
 import { AdminGenresView } from "@/features/admin/admin-genres-view";
+import { AdminUsersView } from "@/features/admin/admin-users-view";
 import { AdminSettingsView } from "@/features/admin/admin-settings-view";
 import { useHashRoute, navigate } from "@/lib/client/hash-router";
 import { getStoredProduct } from "@/components/layout/product-switcher";
@@ -99,6 +100,8 @@ function AdminRoutes({ segments }: { segments: string[] }) {
       return <StorageView />;
     case "settings":
       return <AdminSettingsView />;
+    case "users":
+      return <AdminUsersView />;
     case "cinema":
       if (third === "new") return <AdminCinemaNew />;
       return third ? <AdminCinemaManage seriesId={third} /> : <AdminCinemaList />;
