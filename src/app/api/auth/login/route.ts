@@ -2,19 +2,20 @@
 //
 // Bao mat:
 // - Rate limit theo IP + theo email (chong brute force)
-// - Chi email ADMIN_EMAIL duoc phep (single-admin)
+// - Dang nhap mo cho moi tai khoan da dang ky; quyen admin kiem tra theo
+//   vai tro (env pin ADMIN_EMAIL/ADMIN_USER_ID hoac profiles.role)
 // - ADMIN_USER_ID bat buoc trong production: UUID phai khop voi user Supabase
 //   (fail closed — khong co fallback email-only trong production)
 // - Provider local bi tu choi trong production (fail closed)
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { parseBody, ok, fail, withErrorHandling, assertSameOrigin } from "@/lib/api";
-import { getEnv, isAdminUser, adminIdentityConfigIssue } from "@/lib/env";
+import { getEnv, adminIdentityConfigIssue } from "@/lib/env";
+import { isAdminAccount } from "@/services/profile-service";
 import {
   sbPasswordGrant,
   sbAdminGetUserByEmail,
   sbAdminCreateUser,
-  sbRevokeSession,
 } from "@/lib/supabase-auth";
 import {
   setAuthCookies,
@@ -87,24 +88,19 @@ export const POST = withErrorHandling(async (req: NextRequest) => {
     }
     await ensureProfile(user);
     const token = localJwtSign({ sub: user.id, email: user.email }, env.authSecret, 7 * 24 * 3600);
-    const res = ok({ user, provider: "local" });
+    const res = ok({ user, provider: "local", isAdmin: true });
     return setAuthCookies(res, { localToken: token, localMaxAge: 7 * 24 * 3600 });
   }
 
   // ---- Supabase mode ----
-  // Chi cho phep duy nhat tai khoan admin (website ca nhan, khong co dang ky).
-  // Tra ve DUNG thong bao giong sai mat khau de khong tao oracle enumeration
-  // dia chi email admin (403-vs-401 differential, WSTG-ATHN-02). Early return
-  // nay van giu email khac admin ra khoi bootstrap block o duoi.
-  if (env.admin.email && email.trim().toLowerCase() !== env.admin.email) {
-    return fail("Email hoặc mật khẩu không đúng.", 401, "invalid_credentials");
-  }
+  // Dang nhap mo cho moi tai khoan da dang ky (admin lan user).
 
   // Bootstrap (lan dau): tao admin user neu chua ton tai (email_confirm = true).
   // Chi tao cho CHINH XAC email admin da cau hinh + can ADMIN_PASSWORD.
+  const isAdminEmail = Boolean(env.admin.email) && email.trim().toLowerCase() === env.admin.email;
   try {
-    const existing = await sbAdminGetUserByEmail(email);
-    if (!existing && env.admin.password) {
+    const existing = isAdminEmail ? await sbAdminGetUserByEmail(email) : null;
+    if (isAdminEmail && !existing && env.admin.password) {
       const created = await sbAdminCreateUser(email, env.admin.password);
       // Neu ADMIN_USER_ID da cau hinh ma user moi tao khac UUID -> ngay lap tuc bao loi
       // (chong chiem admin email boi nguoi khac truoc khi owner bootstrap)
@@ -133,17 +129,10 @@ export const POST = withErrorHandling(async (req: NextRequest) => {
   }
   const user = { id: session.user.id, email: session.user.email ?? email };
 
-  // Kiem tra admin identity sau khi Supabase xac thuc thanh cong:
-  // email (da xac thuc boi Supabase) + UUID (neu ADMIN_USER_ID cau hinh)
-  if (!isAdminUser(user)) {
-    // Session hop le nhung khong phai admin -> revoke ngay de khong de lai session lang le
-    await sbRevokeSession(session.access_token).catch(() => undefined);
-    return fail("Tài khoản này không được phép truy cập hệ thống.", 403, "forbidden_account");
-  }
-
   await ensureProfile(user);
+  const isAdmin = await isAdminAccount(user);
 
-  const res = ok({ user, provider: "supabase" }) as NextResponse;
+  const res = ok({ user, provider: "supabase", isAdmin }) as NextResponse;
   return setAuthCookies(res, {
     accessToken: session.access_token,
     accessMaxAge: Math.max(60, session.expires_in - 60),

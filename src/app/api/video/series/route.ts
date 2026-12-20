@@ -4,7 +4,7 @@ import { z } from "zod";
 import { ok, parseBody, parseQuery, requireUser, requireAdminMutation, withErrorHandling } from "@/lib/api";
 import { videoSeriesCreateSchema } from "@/schemas/video";
 import { listSeries, createSeries } from "@/services/video-service";
-import { isAdminUser } from "@/lib/env";
+import { isAdminAccount } from "@/services/profile-service";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,6 +22,7 @@ const listQuerySchema = z.object({
 export const GET = withErrorHandling(async (req: NextRequest) => {
   const user = await requireUser(req);
   const q = parseQuery(req, listQuerySchema);
+  const admin = await isAdminAccount(user);
   const result = await listSeries({
     user,
     search: q.search,
@@ -30,7 +31,7 @@ export const GET = withErrorHandling(async (req: NextRequest) => {
     sort: q.sort,
     page: q.page,
     pageSize: q.pageSize,
-    includeUnpublished: Boolean(q.all && isAdminUser(user)),
+    includeUnpublished: Boolean(q.all && admin),
   });
   return ok(result);
 }) as unknown as (req: NextRequest) => Promise<NextResponse>;

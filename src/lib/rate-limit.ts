@@ -148,6 +148,8 @@ export function clientIp(req: { headers: { get(name: string): string | null } })
 export const RATE_LIMITS = {
   login: { limit: 10, windowMs: 15 * 60 * 1000 },
   loginEmail: { limit: 10, windowMs: 15 * 60 * 1000 },
+  // Dang ky mo: 5 lan/gio theo IP va theo email (chong tao tai khoan hang loat)
+  register: { limit: 5, windowMs: 60 * 60 * 1000 },
   refresh: { limit: 60, windowMs: 5 * 60 * 1000 },
   presign: { limit: 1000, windowMs: 10 * 60 * 1000 },
   uploadProxy: { limit: 600, windowMs: 10 * 60 * 1000 },

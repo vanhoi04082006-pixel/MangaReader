@@ -27,6 +27,8 @@ model Profile {
   id          String   @id @db.Uuid // supabase user id (uuid)
   email       String   @unique
   displayName String?  @map("display_name")
+  role        String   @default("user") // "admin" | "user"
+  isBlocked   Boolean  @default(false) @map("is_blocked")
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 

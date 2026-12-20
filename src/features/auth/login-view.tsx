@@ -2,16 +2,17 @@
 
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { Eye, EyeOff, Loader2, LockKeyhole, Mail, ShieldCheck } from "lucide-react";
+import { Eye, EyeOff, Loader2, LockKeyhole, Mail } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuthStore } from "@/store/auth-store";
 import { ApiClientError } from "@/lib/client/api";
+import { navigate } from "@/lib/client/hash-router";
 
 /**
  * Đăng nhập — tối giản, cao cấp, responsive.
- * Single-admin: KHÔNG có nút đăng ký (theo mô hình hiện có).
+ * Nền tảng nhiều người dùng: có liên kết sang trang Đăng ký.
  */
 export function LoginView() {
   const login = useAuthStore((s) => s.login);
@@ -27,6 +28,9 @@ export function LoginView() {
     setLoading(true);
     try {
       await login(email.trim(), password);
+      // Dang o trang dang nhap/dang ky thi ve trang chu sau khi vao
+      const path = window.location.hash.replace(/^#/, "").split("?")[0];
+      if (path === "/login" || path === "/register") navigate("/", { replace: true });
     } catch (err) {
       setError(
         err instanceof ApiClientError ? err.message : "Không kết nối được máy chủ. Vui lòng thử lại."
@@ -64,7 +68,7 @@ export function LoginView() {
           />
           <div>
             <h1 className="text-2xl font-extrabold tracking-tight">Tsundoku</h1>
-            <p className="mt-1 text-sm text-muted-foreground">Thư viện truyện tranh cá nhân</p>
+            <p className="mt-1 text-sm text-muted-foreground">Đọc truyện & xem phim</p>
           </div>
         </div>
 
@@ -83,7 +87,7 @@ export function LoginView() {
                 id="email"
                 type="email"
                 autoComplete="email"
-                placeholder="admin@manga.vn"
+                placeholder="ban@email.com"
                 className="pl-9"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -150,9 +154,15 @@ export function LoginView() {
             )}
           </Button>
 
-          <p className="flex items-center justify-center gap-1.5 pt-1 text-center text-xs text-muted-foreground">
-            <ShieldCheck className="h-3.5 w-3.5" aria-hidden />
-            Website cá nhân — không hỗ trợ đăng ký tài khoản
+          <p className="pt-1 text-center text-xs text-muted-foreground">
+            Chưa có tài khoản?{" "}
+            <button
+              type="button"
+              onClick={() => navigate("/register")}
+              className="font-semibold text-primary hover:underline"
+            >
+              Đăng ký ngay
+            </button>
           </p>
         </form>
       </motion.div>
