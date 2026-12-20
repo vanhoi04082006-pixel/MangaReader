@@ -295,6 +295,7 @@ const PROVIDERS_TTL_MS = 15_000;
 export function invalidateRegistryCache(): void {
   providersCache = null;
   probeCache = null;
+  providerIdByKeyCache.clear();
 }
 
 /** Seed cac provider tu env vao DB (idempotent theo `code`) khi bang da ton tai. */
@@ -427,6 +428,12 @@ export function resolveProviderForKey(
   return defaultProvider(providers);
 }
 
+// Cache key -> provider_id 5 phut: moi anh/trang presign deu can lookup nay,
+// giam 1 query DB/request. Xoa khi registry thay doi (invalidateRegistryCache).
+const providerIdByKeyCache = new Map<string, { id: string; at: number }>();
+const PROVIDER_KEY_TTL_MS = 5 * 60 * 1000;
+const PROVIDER_KEY_CACHE_MAX = 5000;
+
 /**
  * Lookup hang loat provider_id theo object_key tu storage_objects
  * (chi khi cot ton tai). chunkedSelectIn xu ly gioi han URL cua PostgREST.
@@ -437,15 +444,29 @@ export async function lookupProviderIdsByKeys(
   const status = await getDbModeStatus();
   const map = new Map<string, string>();
   if (!status.providerIdColumn || keys.length === 0) return map;
+
+  const now = Date.now();
+  const missing: string[] = [];
+  for (const k of keys) {
+    const hit = providerIdByKeyCache.get(k);
+    if (hit && now - hit.at < PROVIDER_KEY_TTL_MS) map.set(k, hit.id);
+    else missing.push(k);
+  }
+  if (missing.length === 0) return map;
+
   const rows = await chunkedSelectIn<{ object_key: string; storage_provider_id: string | null }>(
     "storage_objects",
     "object_key",
-    keys,
+    missing,
     "object_key, storage_provider_id",
     "tra provider cua objects"
   );
+  if (providerIdByKeyCache.size >= PROVIDER_KEY_CACHE_MAX) providerIdByKeyCache.clear();
   for (const r of rows) {
-    if (r.storage_provider_id) map.set(r.object_key, r.storage_provider_id);
+    if (r.storage_provider_id) {
+      map.set(r.object_key, r.storage_provider_id);
+      providerIdByKeyCache.set(r.object_key, { id: r.storage_provider_id, at: now });
+    }
   }
   return map;
 }
