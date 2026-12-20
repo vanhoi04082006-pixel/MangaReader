@@ -12,7 +12,15 @@ import { z } from "zod";
 import { getSessionUser, getSessionUserStrict, type SessionUser } from "@/lib/session";
 import { SupabaseAuthError } from "@/lib/supabase-auth";
 import { getEnv } from "@/lib/env";
-import { isAdminAccount } from "@/services/profile-service";
+
+/**
+ * Kiem tra vai tro admin cua tai khoan. Import dong de khong keo Supabase
+ * client vao luc nap module (unit test cua api.ts khong can env/DB).
+ */
+async function hasAdminRole(user: SessionUser): Promise<boolean> {
+  const { isAdminAccount } = await import("@/services/profile-service");
+  return isAdminAccount(user);
+}
 
 export class ApiError extends Error {
   status: number;
@@ -54,7 +62,7 @@ export async function requireUser(req: NextRequest): Promise<SessionUser> {
 export async function requireAdmin(req: NextRequest): Promise<SessionUser> {
   const user = await getSessionUser(req);
   if (!user) throw new ApiError("Chưa đăng nhập hoặc phiên đã hết hạn.", 401, "unauthorized");
-  if (!(await isAdminAccount(user))) {
+  if (!(await hasAdminRole(user))) {
     throw new ApiError("Tài khoản không có quyền thực hiện thao tác này.", 403, "forbidden");
   }
   return user;
@@ -161,7 +169,7 @@ export async function requireAdminDestructive(req: NextRequest): Promise<Session
   assertSameOrigin(req);
   const user = await getSessionUserStrict(req);
   if (!user) throw new ApiError("Chưa đăng nhập hoặc phiên đã hết hạn.", 401, "unauthorized");
-  if (!(await isAdminAccount(user))) {
+  if (!(await hasAdminRole(user))) {
     throw new ApiError("Tài khoản không có quyền thực hiện thao tác này.", 403, "forbidden");
   }
   return user;
