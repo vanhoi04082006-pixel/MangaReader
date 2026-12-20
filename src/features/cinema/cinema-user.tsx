@@ -2,7 +2,7 @@
 
 // Cinema Favorites + Watch History (thu vien ca nhan cua Cinema).
 
-import { BookOpen, Clapperboard, Heart, History, LogOut, Play } from "lucide-react";
+import { BookOpen, Clapperboard, Heart, History, LogOut, Play, Settings } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -73,6 +73,9 @@ export function CinemaAccount() {
         <div className="flex flex-wrap gap-2">
           <a href="#/profile" className="press-feedback inline-flex items-center gap-2 rounded-md border px-3.5 py-2 text-sm font-semibold transition-colors hover:border-primary/50 hover:text-primary">
             <BookOpen className="h-4 w-4" aria-hidden /> Trang cá nhân truyện
+          </a>
+          <a href="#/settings" className="press-feedback inline-flex items-center gap-2 rounded-md border px-3.5 py-2 text-sm font-semibold transition-colors hover:border-primary/50 hover:text-primary">
+            <Settings className="h-4 w-4" aria-hidden /> Cài đặt ứng dụng
           </a>
           <Button variant="outline" size="sm" className="gap-2" onClick={() => void logout()}>
             <LogOut className="h-4 w-4" aria-hidden /> Đăng xuất

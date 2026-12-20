@@ -332,8 +332,11 @@ export function CinemaWatch({ seriesId, episodeId }: { seriesId: string; episode
             {/* Thanh dieu khien: thanh tien trinh sat mep duoi video, hang nut o duoi — nut nao cung thay tren mobile */}
             <div
               className={cn(
-                "absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent px-3 pb-2 pt-12 transition-opacity duration-200",
-                !locked && (controlsVisible || !playing) ? "opacity-100" : "pointer-events-none opacity-0"
+                // pointer-events-none: lop gradient trong suot KHONG duoc chan cu cham
+                // (loi: bam nut phat to giua video khong an vi lop nay phu len);
+                // cac nut that ben trong bat lai bang pointer-events-auto.
+                "pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent px-3 pb-2 pt-12 transition-opacity duration-200",
+                !locked && (controlsVisible || !playing) ? "opacity-100" : "opacity-0"
               )}
             >
               <input
@@ -345,9 +348,9 @@ export function CinemaWatch({ seriesId, episodeId }: { seriesId: string; episode
                   setCurrent(v.currentTime);
                 }}
                 aria-label="Tua video"
-                className="h-1.5 w-full cursor-pointer accent-primary"
+                className="pointer-events-auto h-1.5 w-full cursor-pointer accent-primary"
               />
-              <div className="mt-1 flex items-center gap-1 text-white">
+              <div className="pointer-events-auto mt-1 flex items-center gap-1 text-white">
                 <button type="button" onClick={togglePlay} aria-label={playing ? "Tạm dừng" : "Phát"} className="shrink-0 rounded-md p-2 hover:bg-white/15">
                   {playing ? <Pause className="h-5 w-5 fill-current" aria-hidden /> : <Play className="h-5 w-5 fill-current" aria-hidden />}
                 </button>

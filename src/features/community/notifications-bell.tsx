@@ -21,14 +21,33 @@ interface NotificationItem {
   createdAt: string;
 }
 
+/** Cai dat "Nhan thong bao trong ung dung" (trang Cai dat ghi, chuong doc). */
+export const NOTIFICATIONS_ENABLED_KEY = "mr-notifications-enabled";
+function readNotificationsEnabled(): boolean {
+  try { return localStorage.getItem(NOTIFICATIONS_ENABLED_KEY) !== "0"; } catch { return true; }
+}
+
 export function NotificationsBell({ className }: { className?: string }) {
   const [open, setOpen] = useState(false);
+  const [enabled, setEnabled] = useState(readNotificationsEnabled);
   const ref = useRef<HTMLDivElement>(null);
   const queryClient = useQueryClient();
   const key = ["notifications"];
 
+  // Dong bo khi bat/tat o trang Cai dat (cung tab) hoac tab khac
+  useEffect(() => {
+    const sync = () => setEnabled(readNotificationsEnabled());
+    window.addEventListener("mr-settings-changed", sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener("mr-settings-changed", sync);
+      window.removeEventListener("storage", sync);
+    };
+  }, []);
+
   const { data } = useQuery({
     queryKey: key,
+    enabled,
     queryFn: () => api.get<{ items: NotificationItem[]; unread: number; total: number }>("/api/notifications?page=1&pageSize=20"),
   });
   const unread = data?.unread ?? 0;
@@ -50,6 +69,9 @@ export function NotificationsBell({ className }: { className?: string }) {
       // best effort
     }
   };
+
+  // Tat "Nhan thong bao trong ung dung" o trang Cai dat -> an chuong hoan toan
+  if (!enabled) return null;
 
   const openItem = async (n: NotificationItem) => {
     setOpen(false);
@@ -82,7 +104,11 @@ export function NotificationsBell({ className }: { className?: string }) {
       </button>
 
       {open && (
-        <div className="absolute right-0 top-full z-40 mt-2 w-80 max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-xl border bg-popover shadow-2xl">
+        <div
+          role="dialog"
+          aria-label="Thông báo"
+          className="fixed inset-x-3 top-14 z-50 mt-2 overflow-hidden rounded-xl border bg-popover shadow-2xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:w-80"
+        >
           <div className="flex items-center justify-between border-b px-3 py-2">
             <p className="text-sm font-bold">Thông báo</p>
             {unread > 0 && (
