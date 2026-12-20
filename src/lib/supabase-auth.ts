@@ -229,6 +229,31 @@ export async function sbAdminCreateUser(
 export type RevokeStatus = "revoked" | "rejected" | "unreachable" | "error";
 
 /**
+ * Khoa / mo khoa dang nhap cua 1 user (Admin API ban_duration).
+ * Khi bi ban, GoTrue tu choi dang nhap va refresh token -> phien cu het han
+ * tu nhien, khong the gia han. Mo khoa: ban_duration = "none".
+ */
+export async function sbAdminSetUserBanned(userId: string, banned: boolean): Promise<boolean> {
+  const env = getEnv();
+  try {
+    const res = await fetch(`${env.supabase.url}/auth/v1/admin/users/${encodeURIComponent(userId)}`, {
+      method: "PUT",
+      headers: serviceHeaders(),
+      body: JSON.stringify({ ban_duration: banned ? "876000h" : "none" }),
+      cache: "no-store",
+    });
+    if (!res.ok) {
+      console.error("[supabase-auth] admin ban update failed:", res.status, await res.text().catch(() => ""));
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.error("[supabase-auth] admin ban update network error:", err);
+    return false;
+  }
+}
+
+/**
  * Revoke session (logout) — POST /auth/v1/logout.
  *
  * Semantics Supabase Auth: endpoint nay revoke SESSION ma ACCESS TOKEN

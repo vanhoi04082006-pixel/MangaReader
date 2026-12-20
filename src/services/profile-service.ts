@@ -42,3 +42,47 @@ export async function getAccountRole(user: { id: string; email: string }): Promi
 export async function isAdminAccount(user: { id: string; email: string }): Promise<boolean> {
   return (await getAccountRole(user)) === "admin";
 }
+
+/** Tai khoan bi khoa (admin khoa) hay khong. */
+export async function isAccountBlocked(userId: string): Promise<boolean> {
+  const profile = await getProfile(userId);
+  return Boolean(profile?.is_blocked);
+}
+
+export interface AdminAccountRow {
+  id: string;
+  email: string;
+  display_name: string | null;
+  role: "admin" | "user";
+  is_blocked: boolean;
+  created_at: string;
+}
+
+/** Danh sach tai khoan cho trang quan tri (admin). */
+export async function listAccounts(): Promise<AdminAccountRow[]> {
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("id, email, display_name, role, is_blocked, created_at")
+    .order("created_at", { ascending: true })
+    .limit(500);
+  if (error) throw new Error(`listAccounts failed: ${error.message}`);
+  return (data ?? []) as AdminAccountRow[];
+}
+
+/** Cap nhat vai tro / trang thai khoa cua 1 tai khoan. */
+export async function updateAccount(
+  id: string,
+  input: { role?: "admin" | "user"; isBlocked?: boolean }
+): Promise<AdminAccountRow> {
+  const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
+  if (input.role) patch.role = input.role;
+  if (typeof input.isBlocked === "boolean") patch.is_blocked = input.isBlocked;
+  const { data, error } = await supabase
+    .from("profiles")
+    .update(patch)
+    .eq("id", id)
+    .select("id, email, display_name, role, is_blocked, created_at")
+    .single();
+  if (error) throw new Error(`updateAccount failed: ${error.message}`);
+  return data as AdminAccountRow;
+}

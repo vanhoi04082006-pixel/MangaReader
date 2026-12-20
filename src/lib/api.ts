@@ -22,6 +22,14 @@ async function hasAdminRole(user: SessionUser): Promise<boolean> {
   return isAdminAccount(user);
 }
 
+/** Chan tai khoan bi admin khoa (kiem tra ngay, khong phu thuoc cache token). */
+async function assertNotBlocked(user: SessionUser): Promise<void> {
+  const { isAccountBlocked } = await import("@/services/profile-service");
+  if (await isAccountBlocked(user.id)) {
+    throw new ApiError("Tài khoản đã bị khóa. Liên hệ quản trị viên.", 403, "account_blocked");
+  }
+}
+
 export class ApiError extends Error {
   status: number;
   code?: string;
@@ -47,6 +55,7 @@ export function fail(message: string, status = 400, code?: string): NextResponse
 export async function requireUser(req: NextRequest): Promise<SessionUser> {
   const user = await getSessionUser(req);
   if (!user) throw new ApiError("Chưa đăng nhập hoặc phiên đã hết hạn.", 401, "unauthorized");
+  await assertNotBlocked(user);
   return user;
 }
 
@@ -62,6 +71,7 @@ export async function requireUser(req: NextRequest): Promise<SessionUser> {
 export async function requireAdmin(req: NextRequest): Promise<SessionUser> {
   const user = await getSessionUser(req);
   if (!user) throw new ApiError("Chưa đăng nhập hoặc phiên đã hết hạn.", 401, "unauthorized");
+  await assertNotBlocked(user);
   if (!(await hasAdminRole(user))) {
     throw new ApiError("Tài khoản không có quyền thực hiện thao tác này.", 403, "forbidden");
   }
@@ -169,6 +179,7 @@ export async function requireAdminDestructive(req: NextRequest): Promise<Session
   assertSameOrigin(req);
   const user = await getSessionUserStrict(req);
   if (!user) throw new ApiError("Chưa đăng nhập hoặc phiên đã hết hạn.", 401, "unauthorized");
+  await assertNotBlocked(user);
   if (!(await hasAdminRole(user))) {
     throw new ApiError("Tài khoản không có quyền thực hiện thao tác này.", 403, "forbidden");
   }

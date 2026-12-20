@@ -11,11 +11,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { parseBody, ok, fail, withErrorHandling, assertSameOrigin } from "@/lib/api";
 import { getEnv, adminIdentityConfigIssue } from "@/lib/env";
-import { isAdminAccount } from "@/services/profile-service";
+import { isAccountBlocked, isAdminAccount } from "@/services/profile-service";
 import {
   sbPasswordGrant,
   sbAdminGetUserByEmail,
   sbAdminCreateUser,
+  sbRevokeSession,
 } from "@/lib/supabase-auth";
 import {
   setAuthCookies,
@@ -130,6 +131,11 @@ export const POST = withErrorHandling(async (req: NextRequest) => {
   const user = { id: session.user.id, email: session.user.email ?? email };
 
   await ensureProfile(user);
+  // Tai khoan bi admin khoa -> thu hoi session vua cap
+  if (await isAccountBlocked(user.id)) {
+    await sbRevokeSession(session.access_token).catch(() => undefined);
+    return fail("Tài khoản đã bị khóa. Liên hệ quản trị viên.", 403, "account_blocked");
+  }
   const isAdmin = await isAdminAccount(user);
 
   const res = ok({ user, provider: "supabase", isAdmin }) as NextResponse;
