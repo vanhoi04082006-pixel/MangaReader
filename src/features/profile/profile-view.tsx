@@ -1,20 +1,19 @@
 "use client";
 
 import { useState } from "react";
-import { useTheme } from "next-themes";
 import { useQuery } from "@tanstack/react-query";
 import {
   Bell,
   BookOpenText,
   ChevronRight,
   LogOut,
-  Monitor,
-  Moon,
+  Settings,
   ShieldCheck,
   Sun,
   UserRound,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ThemePicker } from "@/components/common/theme-picker";
 import { useAuthStore } from "@/store/auth-store";
 import { useReaderStore } from "@/store/reader-store";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
@@ -26,44 +25,6 @@ import { cn } from "@/lib/utils";
 // Tài khoản, giao diện, cài đặt đọc mặc định, lối vào khu vực quản trị.
 // =============================================================
 
-type ThemeChoice = "light" | "dark" | "system";
-
-function ThemePicker() {
-  const { theme, setTheme } = useTheme();
-  const current = (theme ?? "dark") as ThemeChoice;
-
-  const options: Array<{ value: ThemeChoice; label: string; icon: React.ComponentType<{ className?: string }> }> = [
-    { value: "light", label: "Sáng", icon: Sun },
-    { value: "dark", label: "Tối", icon: Moon },
-    { value: "system", label: "Hệ thống", icon: Monitor },
-  ];
-
-  return (
-    <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-muted p-1" role="radiogroup" aria-label="Chủ đề giao diện">
-      {options.map((opt) => {
-        const active = current === opt.value;
-        return (
-          <button
-            key={opt.value}
-            type="button"
-            role="radio"
-            aria-checked={active}
-            onClick={() => setTheme(opt.value)}
-            className={cn(
-              "flex flex-col items-center gap-1 rounded-lg px-2 py-2.5 text-xs font-medium transition-colors",
-              active
-                ? "bg-background text-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground"
-            )}
-          >
-            <opt.icon className="h-4 w-4" aria-hidden />
-            {opt.label}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
 
 interface SettingRowProps {
   icon: React.ComponentType<{ className?: string }>;
@@ -218,6 +179,13 @@ export function ProfileView() {
       {/* Mục khác */}
       <nav aria-label="Cài đặt khác">
         <ul className="divide-y overflow-hidden rounded-2xl border bg-card">
+          <SettingRow
+            icon={Settings}
+            label="Cài đặt ứng dụng"
+            description="Giao diện, đọc truyện, xem phim, thông báo"
+            as="a"
+            href="#/settings"
+          />
           {isAdmin && (
             <>
               <SettingRow

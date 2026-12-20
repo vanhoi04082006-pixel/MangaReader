@@ -12,6 +12,7 @@ import { LibraryView } from "@/features/library/library-view";
 import { FavoritesView } from "@/features/favorites/favorites-view";
 import { HistoryView } from "@/features/history/history-view";
 import { ProfileView } from "@/features/profile/profile-view";
+import { AppSettingsView } from "@/features/settings/app-settings-view";
 import { StorageView } from "@/features/storage/storage-view";
 import { MangaDetailView } from "@/features/manga/manga-detail-view";
 import { UploadView } from "@/features/upload/upload-view";
@@ -36,13 +37,13 @@ import { useAuthStore } from "@/store/auth-store";
 //   ADMIN:  /admin, /admin/mangas, /admin/mangas/:id, /admin/upload,
 //           /admin/genres, /admin/storage, /admin/settings
 // Compat redirect giữ deep-link cũ: /dashboard→/admin,
-//   /settings→/profile, /storage→/admin/storage, /upload→/admin/upload
+//   /storage→/admin/storage, /upload→/admin/upload
+// /settings giờ là trang Cài đặt ứng dụng thật (dùng chung Manga + Cinema).
 // =============================================================
 
 /** Redirect các route cũ sang route mới (giữ query). */
 const COMPAT_REDIRECTS: Record<string, string> = {
   "/dashboard": "/admin",
-  "/settings": "/profile",
   "/storage": "/admin/storage",
   "/upload": "/admin/upload",
 };
@@ -76,6 +77,8 @@ function ReaderRoutes({ segments }: { segments: string[] }) {
       return <HistoryView />;
     case "profile":
       return <ProfileView />;
+    case "settings":
+      return <AppSettingsView />;
     case "manga":
       return second ? <MangaDetailView mangaId={second} /> : <NotFoundView />;
     default:
