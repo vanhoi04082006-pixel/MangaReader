@@ -382,7 +382,7 @@ export function CinemaWatch({ seriesId, episodeId }: { seriesId: string; episode
                   className="hidden w-20 shrink-0 accent-primary sm:block"
                 />
                 <span className="min-w-0 truncate text-xs tabular-nums">
-                  {formatDuration(current)} / {formatDuration(duration || data.durationSec || 0)}
+                  {formatDuration(current) || "0:00"} / {formatDuration(duration || data.durationSec || 0)}
                 </span>
                 <div className="ml-auto flex shrink-0 items-center gap-1">
                   <button type="button" onClick={goPrev} disabled={!data.prevEpisodeId} aria-label="Tập trước" className="hidden shrink-0 rounded-md p-2 hover:bg-white/15 disabled:opacity-35 sm:block">

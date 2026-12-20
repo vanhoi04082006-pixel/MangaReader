@@ -51,10 +51,24 @@ export async function isAdminAccount(user: { id: string; email: string }): Promi
   return (await getAccountRole(user)) === "admin";
 }
 
+// Cache ngan trang thai khoa: requireUser goi moi request, cache 60s tranh
+// 1 query DB/request khi dong nguoi dung. Khoa/mo khoa se xoa cache ngay.
+const BLOCKED_TTL_MS = 60_000;
+const blockedCache = new Map<string, { value: boolean; at: number }>();
+
+export function invalidateAccountCache(userId?: string): void {
+  if (userId) blockedCache.delete(userId);
+  else blockedCache.clear();
+}
+
 /** Tai khoan bi khoa (admin khoa) hay khong. */
 export async function isAccountBlocked(userId: string): Promise<boolean> {
+  const hit = blockedCache.get(userId);
+  if (hit && Date.now() - hit.at < BLOCKED_TTL_MS) return hit.value;
   const profile = await getProfile(userId);
-  return Boolean(profile?.is_blocked);
+  const value = Boolean(profile?.is_blocked);
+  blockedCache.set(userId, { value, at: Date.now() });
+  return value;
 }
 
 export interface AdminAccountRow {
@@ -92,5 +106,6 @@ export async function updateAccount(
     .select("id, email, display_name, role, is_blocked, created_at")
     .single();
   if (error) throw new Error(`updateAccount failed: ${error.message}`);
+  invalidateAccountCache(id);
   return data as AdminAccountRow;
 }
