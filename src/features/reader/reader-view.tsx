@@ -23,6 +23,7 @@ import { ReaderSettingsPanel } from "@/features/reader/reader-settings-panel";
 import { ChapterPicker } from "@/features/reader/chapter-picker";
 import { useReaderPayload, useSaveProgress, useRefreshReader } from "@/hooks/queries";
 import { useReaderStore } from "@/store/reader-store";
+import { useAuthStore } from "@/store/auth-store";
 import { goBack, navigate, replaceRouteSilently, useHashRoute } from "@/lib/client/hash-router";
 import { cn } from "@/lib/utils";
 
@@ -48,6 +49,7 @@ const BG_CLASSES = {
 export function ReaderView({ mangaId, chapterId }: ReaderViewProps) {
   const route = useHashRoute();
   const settings = useReaderStore();
+  const isAdmin = useAuthStore((s) => s.isAdmin);
   const { data: payload, isLoading, isError, error, refetch } = useReaderPayload(chapterId);
   const saveProgress = useSaveProgress();
   const { refresh } = useRefreshReader();
@@ -430,12 +432,14 @@ export function ReaderView({ mangaId, chapterId }: ReaderViewProps) {
             Hãy upload ảnh cho chương {payload.chapter.chapterNumber} trước khi đọc.
           </p>
           <div className="mt-5 flex justify-center gap-2">
-            <Button
-              className="gap-2 rounded-full"
-              onClick={() => navigate(`/admin/upload?manga=${mangaId}&chapter=${chapterId}`)}
-            >
-              Upload trang
-            </Button>
+            {isAdmin && (
+              <Button
+                className="gap-2 rounded-full"
+                onClick={() => navigate(`/admin/upload?manga=${mangaId}&chapter=${chapterId}`)}
+              >
+                Upload trang
+              </Button>
+            )}
             <Button variant="outline" onClick={exitReader} className="gap-2 rounded-full">
               <X className="h-4 w-4" aria-hidden />
               Thoát

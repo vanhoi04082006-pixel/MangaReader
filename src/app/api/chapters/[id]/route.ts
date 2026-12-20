@@ -2,7 +2,7 @@
 // PATCH /api/chapters/:id — cap nhat chuong
 // DELETE /api/chapters/:id — xoa chuong (DB + R2 dong bo)
 import { NextRequest, NextResponse } from "next/server";
-import { ok, fail, parseBody, requireAdmin, requireAdminMutation, requireAdminDestructive, withErrorHandling } from "@/lib/api";
+import { ok, fail, parseBody, requireUser, requireAdminMutation, requireAdminDestructive, withErrorHandling } from "@/lib/api";
 import { chapterUpdateSchema } from "@/schemas";
 import {
   updateChapter,
@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
 type Ctx = { params: Promise<{ id: string }> };
 
 export const GET = withErrorHandling<Ctx>(async (req, ctx) => {
-  await requireAdmin(req);
+  await requireUser(req);
   const { id } = await ctx.params;
 
   const { data: chapter } = await supabase.from("chapters").select("*").eq("id", id).maybeSingle();

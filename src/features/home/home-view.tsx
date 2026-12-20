@@ -155,6 +155,7 @@ function DiscoverGenres() {
 export function HomeView() {
   const { data: dashboard, isLoading } = useDashboard();
   const user = useAuthStore((s) => s.user);
+  const isAdmin = useAuthStore((s) => s.isAdmin);
   const name = user?.email?.split("@")[0] ?? "";
 
   // Truyện mới cập nhật (chương mới) + Yêu thích gần đây — dữ liệu thật
@@ -201,10 +202,12 @@ export function HomeView() {
           title="Thư viện đang trống"
           description="Nhập nhiều truyện cùng lúc chỉ bằng một thư mục — mỗi thư mục con là một bộ truyện."
           action={
-            <Button className="gap-2" onClick={() => navigate("/admin/upload")}>
-              <LibraryBig className="h-4 w-4" aria-hidden />
-              Thêm truyện đầu tiên
-            </Button>
+            isAdmin ? (
+              <Button className="gap-2" onClick={() => navigate("/admin/upload")}>
+                <LibraryBig className="h-4 w-4" aria-hidden />
+                Thêm truyện đầu tiên
+              </Button>
+            ) : undefined
           }
         />
       ) : (

@@ -1,7 +1,7 @@
 // GET /api/mangas — danh sach thu vien (tim kiem/loc/sap xep/phan trang)
 // POST /api/mangas — tao truyen moi
 import { NextRequest, NextResponse } from "next/server";
-import { ok, parseBody, parseQuery, requireAdmin, requireAdminMutation, withErrorHandling } from "@/lib/api";
+import { ok, parseBody, parseQuery, requireUser, requireAdminMutation, withErrorHandling } from "@/lib/api";
 import { attachCoverUrls } from "@/lib/cover-url";
 import { mangaListQuerySchema, mangaCreateSchema } from "@/schemas";
 import { listMangas, createManga } from "@/services/manga-service";
@@ -10,7 +10,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export const GET = withErrorHandling(async (req: NextRequest) => {
-  const user = await requireAdmin(req);
+  const user = await requireUser(req);
   const query = parseQuery(req, mangaListQuerySchema);
   const result = await listMangas({
     userId: user.id,

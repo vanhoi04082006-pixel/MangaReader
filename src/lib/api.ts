@@ -59,6 +59,12 @@ export async function requireUser(req: NextRequest): Promise<SessionUser> {
   return user;
 }
 
+/** Guard cho mutation cua nguoi dung thuong: CSRF + session hop le. */
+export async function requireUserMutation(req: NextRequest): Promise<SessionUser> {
+  assertSameOrigin(req);
+  return requireUser(req);
+}
+
 /**
  * Admin guard — ranh gioi phan quyen trung tam (server-side).
  * - 401: chua dang nhap / token het han
