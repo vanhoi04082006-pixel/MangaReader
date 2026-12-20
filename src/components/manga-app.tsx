@@ -6,6 +6,7 @@ import { ReaderAppShell } from "@/components/layout/reader-app-shell";
 import { AdminAppShell } from "@/components/layout/admin-app-shell";
 import { LoadingScreen } from "@/components/common/loading";
 import { LoginView } from "@/features/auth/login-view";
+import { RegisterView } from "@/features/auth/register-view";
 import { HomeView } from "@/features/home/home-view";
 import { LibraryView } from "@/features/library/library-view";
 import { FavoritesView } from "@/features/favorites/favorites-view";
@@ -122,9 +123,10 @@ function CinemaFallback() {
 
 export function MangaApp() {
   const status = useAuthStore((s) => s.status);
+  const isAdminAccount = useAuthStore((s) => s.isAdmin);
   const route = useHashRoute();
   const first = route.segments[0] ?? "";
-  const isAdmin = first === "admin";
+  const isAdmin = first === "admin" && isAdminAccount;
   const isReader = first === "reader";
 
   // Compat redirect cho deep-link cũ (replace — không chồng history)
@@ -175,7 +177,7 @@ export function MangaApp() {
   }
 
   if (status === "unauthenticated") {
-    return <LoginView />;
+    return first === "register" ? <RegisterView /> : <LoginView />;
   }
 
   // Cinema: trai nghiem xem phim tach biet (chunk lazy rieng, shell/theme rieng)

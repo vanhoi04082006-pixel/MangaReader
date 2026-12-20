@@ -116,6 +116,7 @@ function SettingRow({ icon: Icon, label, description, onClick, right, danger, as
 export function ProfileView() {
   const user = useAuthStore((s) => s.user);
   const provider = useAuthStore((s) => s.provider);
+  const isAdmin = useAuthStore((s) => s.isAdmin);
   const logout = useAuthStore((s) => s.logout);
   const reader = useReaderStore();
   const [confirmLogout, setConfirmLogout] = useState(false);
@@ -181,20 +182,24 @@ export function ProfileView() {
       {/* Mục khác */}
       <nav aria-label="Cài đặt khác">
         <ul className="divide-y overflow-hidden rounded-2xl border bg-card">
-          <SettingRow
-            icon={UserRound}
-            label="Quản lý thể loại"
-            description="Sắp xếp và dọn danh mục thể loại"
-            as="a"
-            href="#/admin/genres"
-          />
-          <SettingRow
-            icon={ShieldCheck}
-            label="Khu vực quản trị"
-            description="Truyện, upload, lưu trữ R2 và cài đặt hệ thống"
-            as="a"
-            href="#/admin"
-          />
+          {isAdmin && (
+            <>
+              <SettingRow
+                icon={UserRound}
+                label="Quản lý thể loại"
+                description="Sắp xếp và dọn danh mục thể loại"
+                as="a"
+                href="#/admin/genres"
+              />
+              <SettingRow
+                icon={ShieldCheck}
+                label="Khu vực quản trị"
+                description="Truyện, upload, lưu trữ R2 và cài đặt hệ thống"
+                as="a"
+                href="#/admin"
+              />
+            </>
+          )}
           <SettingRow
             icon={LogOut}
             label="Đăng xuất"

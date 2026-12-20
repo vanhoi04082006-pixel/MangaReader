@@ -154,6 +154,7 @@ function ReaderSidebar() {
   const route = useHashRoute();
   const activeSeg = route.segments[0] ?? "";
   const user = useAuthStore((s) => s.user);
+  const isAdmin = useAuthStore((s) => s.isAdmin);
   const logout = useAuthStore((s) => s.logout);
 
   return (
@@ -211,7 +212,7 @@ function ReaderSidebar() {
           </div>
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium">{user?.email}</p>
-            <p className="text-xs text-muted-foreground">Quản trị viên</p>
+            <p className="text-xs text-muted-foreground">{isAdmin ? "Quản trị viên" : "Thành viên"}</p>
           </div>
           <button
             onClick={() => {

@@ -6,7 +6,7 @@ import {
 } from "@/lib/api";
 import { videoSeriesUpdateSchema } from "@/schemas/video";
 import { getSeries, updateSeries, deleteSeries } from "@/services/video-service";
-import { isAdminUser } from "@/lib/env";
+import { isAdminAccount } from "@/services/profile-service";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,7 +16,7 @@ type Ctx = { params: Promise<{ id: string }> };
 export const GET = withErrorHandling<Ctx>(async (req, ctx) => {
   const user = await requireUser(req);
   const { id } = await ctx.params;
-  const series = await getSeries(id, { publishedOnly: !isAdminUser(user) });
+  const series = await getSeries(id, { publishedOnly: !(await isAdminAccount(user)) });
   if (!series) return fail("Không tìm thấy bộ phim.", 404, "not_found");
   return ok(series);
 });

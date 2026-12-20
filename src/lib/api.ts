@@ -11,7 +11,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getSessionUser, getSessionUserStrict, type SessionUser } from "@/lib/session";
 import { SupabaseAuthError } from "@/lib/supabase-auth";
-import { isAdminUser, getEnv } from "@/lib/env";
+import { getEnv } from "@/lib/env";
+import { isAdminAccount } from "@/services/profile-service";
 
 export class ApiError extends Error {
   status: number;
@@ -53,7 +54,7 @@ export async function requireUser(req: NextRequest): Promise<SessionUser> {
 export async function requireAdmin(req: NextRequest): Promise<SessionUser> {
   const user = await getSessionUser(req);
   if (!user) throw new ApiError("Chưa đăng nhập hoặc phiên đã hết hạn.", 401, "unauthorized");
-  if (!isAdminUser(user)) {
+  if (!(await isAdminAccount(user))) {
     throw new ApiError("Tài khoản không có quyền thực hiện thao tác này.", 403, "forbidden");
   }
   return user;
@@ -160,7 +161,7 @@ export async function requireAdminDestructive(req: NextRequest): Promise<Session
   assertSameOrigin(req);
   const user = await getSessionUserStrict(req);
   if (!user) throw new ApiError("Chưa đăng nhập hoặc phiên đã hết hạn.", 401, "unauthorized");
-  if (!isAdminUser(user)) {
+  if (!(await isAdminAccount(user))) {
     throw new ApiError("Tài khoản không có quyền thực hiện thao tác này.", 403, "forbidden");
   }
   return user;

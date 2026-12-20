@@ -2,8 +2,8 @@
 // Rate limit theo IP de chong hammer endpoint nay.
 import { NextRequest, NextResponse } from "next/server";
 import { ok, fail, withErrorHandling, assertSameOrigin } from "@/lib/api";
-import { getEnv, isAdminUser } from "@/lib/env";
-import { sbRefreshGrant, sbRevokeSession } from "@/lib/supabase-auth";
+import { getEnv } from "@/lib/env";
+import { sbRefreshGrant } from "@/lib/supabase-auth";
 import { REFRESH_COOKIE, setAuthCookies, getSessionUser, invalidateSessionCache, ACCESS_COOKIE } from "@/lib/session";
 import { hitRateLimit, clientIp, RATE_LIMITS } from "@/lib/rate-limit";
 
@@ -45,14 +45,6 @@ export const POST = withErrorHandling(async (req: NextRequest) => {
   }
 
   const session = await sbRefreshGrant(refreshToken);
-  const user = { id: session.user.id, email: session.user.email ?? "" };
-
-  // Session moi van phai la admin (chong truong hop admin bi thay doi cau hinh)
-  if (!isAdminUser(user)) {
-    // Refresh token cua tai khoan khac -> revoke session vua cap
-    await sbRevokeSession(session.access_token).catch(() => undefined);
-    return fail("Tài khoản này không được phép truy cập hệ thống.", 403, "forbidden_account");
-  }
 
   // Xoa cache cua access token cu (neu co) de khong ton 2 entry
   const oldAccess = req.cookies.get(ACCESS_COOKIE)?.value;

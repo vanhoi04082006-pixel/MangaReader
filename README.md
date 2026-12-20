@@ -1,6 +1,6 @@
 # MangaReader — Thư viện truyện tranh cá nhân
 
-Website đọc truyện tranh cá nhân (single-admin) với lưu trữ ảnh trên **Cloudflare R2** (private bucket), xác thực **Supabase Auth**, giao diện dark-mode chuyên nghiệp và trình đọc truyện hai chế độ (cuộn dọc / từng trang).
+Nền tảng đọc truyện tranh & xem phim nhiều người dùng (admin quản trị nội dung, người dùng đăng ký xem) với lưu trữ media trên **Cloudflare R2 / Backblaze B2**, xác thực **Supabase Auth**, giao diện dark-mode chuyên nghiệp và trình đọc truyện hai chế độ (cuộn dọc / từng trang).
 
 > Tên dự án: **MangaReader** (repo: `MangaReader`). Cookie session giữ tiền tố `tsundoku_*` như định danh kỹ thuật cũ để không mất phiên đã đăng nhập — xem `docs/MANGAREADER_RENAME_REPORT.md`.
 
@@ -32,10 +32,11 @@ Website đọc truyện tranh cá nhân (single-admin) với lưu trữ ảnh tr
 - Grid thư viện co giãn theo màn hình (2 cột ≥320px → 7 cột 2XL), card luôn hiện số chương/trang trên thiết bị cảm ứng (không phụ thuộc hover).
 - Header hiển thị logo trên mobile, nút hành động co gọn (chỉ icon) ở màn hẹp, reader toolbar gọn + ẩn nút toàn màn hình trên mobile, tôn trọng `prefers-reduced-motion`.
 
-### Xác thực & phân quyền (single-admin)
+### Xác thực & phân quyền (nhiều người dùng)
 - Đăng nhập bằng email/mật khẩu qua **Supabase Auth**. Chế độ `AUTH_PROVIDER=local` (JWT tự cấp) **chỉ dùng cho dev** — production tự chối (fail-closed).
-- **Không có trang đăng ký** — chỉ duy nhất tài khoản admin (`ADMIN_EMAIL`), bootstrap qua `bun run scripts/bootstrap-admin.ts` (tách khỏi luồng login thường).
-- **Ranh giới phân quyền trung tâm `requireAdmin()`**: mọi API bảo vệ kiểm tra server-side (i) session hợp lệ, (ii) email khớp admin, (iii) UUID khớp `ADMIN_USER_ID` — **bắt buộc trong production** (thiếu/malformed → từ chối hoàn toàn, không fallback email-only). Non-admin nhận 403 — kể cả khi có session Supabase hợp lệ.
+- **Đăng ký mở** cho mọi người (`/api/auth/register`, dùng ngay không cần xác nhận email); admin gốc bootstrap qua `bun run scripts/bootstrap-admin.ts`.
+- **Vai trò** (`profiles.role`): `admin` quản trị nội dung/hệ thống, `user` chỉ xem & tương tác. Admin gốc vẫn được pin bằng `ADMIN_EMAIL` + `ADMIN_USER_ID` (bắt buộc trong production) để không mất quyền.
+- **Ranh giới phân quyền trung tâm `requireAdmin()`**: mọi API quản trị kiểm tra server-side session hợp lệ + vai trò admin (pin env hoặc role trong DB). Non-admin nhận 403.
 - Session bằng httpOnly cookie (Secure + SameSite=Lax ở production) + tự động refresh; logout revoke session ở Supabase và xóa cache xác minh ngay.
 - **CSRF**: mọi mutation dùng cookie bị kiểm tra Origin/Referer/Sec-Fetch-Site (cross-site → 403).
 - **Rate limit** (DB-backed, tương thích Vercel serverless): login 10/15 phút/IP, refresh, presign, upload, cleanup...
@@ -194,7 +195,7 @@ Script seed **chỉ ghi vào DB/bucket của shim local** (từ chối chạy n�
 1. Tạo project tại [supabase.com](https://supabase.com) → lấy URL + keys ở **Project Settings > API**:
    - `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (publishable)
    - `SUPABASE_SERVICE_SECRET_KEY` (secret — **chỉ server**, không đặt `NEXT_PUBLIC_`)
-2. **Vô hiệu hóa đăng ký**: Authentication > Sign In / Up > tắt "Allow new users to sign up" (website single-admin).
+2. **Đăng ký**: API đăng ký của app tự tạo user qua Admin API nên không phụ thuộc toggle "Allow new users to sign up" / "Confirm email" của Supabase (app tự kiểm soát chính sách và rate-limit).
 3. **Bootstrap admin** (chỉ làm 1 lần khi triển khai lần đầu):
    ```bash
    bun run scripts/bootstrap-admin.ts
@@ -361,4 +362,4 @@ bun test tests/integration.test.ts  # 57 integration tests (cần server + Supab
 
 ## Giấy phép & phạm vi
 
-Dự án cá nhân (single-admin), không phân phối công khai. Tên chuẩn: **MangaReader**.
+Dự án cá nhân mở rộng thành nền tảng nhiều người dùng (admin + user), không phân phối công khai. Tên chuẩn: **MangaReader**.

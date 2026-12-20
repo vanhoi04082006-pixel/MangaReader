@@ -6,7 +6,6 @@
 
 import { supabase } from "@/lib/supabase";
 import { ApiError } from "@/lib/api";
-import { isAdminUser } from "@/lib/env";
 import {
   confirmFinalizedObjects,
   headForKey,
@@ -146,7 +145,8 @@ export interface ListSeriesParams {
 }
 
 export async function listSeries(params: ListSeriesParams) {
-  const canSeeAll = Boolean(params.includeUnpublished && isAdminUser(params.user));
+  // Quyen admin da duoc kiem tra o route (theo vai tro tai khoan) truoc khi dat co nay.
+  const canSeeAll = Boolean(params.includeUnpublished);
 
   // Genre filter -> series ids
   let genreSeriesIds: string[] | null = null;
