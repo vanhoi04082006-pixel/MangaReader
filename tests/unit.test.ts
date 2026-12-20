@@ -1022,9 +1022,6 @@ describe("PASS 4 — Admin guard matrix (Strict Session Guard cho moi thao tac x
       ["mangas/[id]/chapters/route.ts", "POST"],
       ["chapters/[id]/route.ts", "PATCH"],
       ["genres/route.ts", "POST"],
-      ["history/route.ts", "DELETE"],
-      ["progress/route.ts", "POST"],
-      ["mangas/[id]/favorite/route.ts", "POST"],
       ["uploads/presign/route.ts", "POST"],
       ["uploads/direct/route.ts", "POST"],
     ];
@@ -1033,6 +1030,41 @@ describe("PASS 4 — Admin guard matrix (Strict Session Guard cho moi thao tac x
       expect(block.length).toBeGreaterThan(0);
       expect(block).toContain("requireAdminMutation(");
       expect(block).not.toContain("requireAdminDestructive(");
+    }
+  });
+
+  test("Thao tac cua nguoi dung (yeu thich, tien do, lich su) dung requireUserMutation, khong dung guard admin", () => {
+    const userMutations: Array<[string, string]> = [
+      ["mangas/[id]/favorite/route.ts", "POST"],
+      ["progress/route.ts", "PUT"],
+      ["progress/route.ts", "POST"],
+      ["history/route.ts", "DELETE"],
+    ];
+    for (const [file, method] of userMutations) {
+      const block = handlerSlice(route(file), method);
+      expect(block.length).toBeGreaterThan(0);
+      expect(block).toContain("requireUserMutation(");
+      expect(block).not.toContain("requireAdminMutation(");
+      expect(block).not.toContain("requireAdminDestructive(");
+    }
+  });
+
+  test("Man hinh xem/doc cua nguoi dung dung requireUser, khong chan bang requireAdmin", () => {
+    const viewerRoutes: Array<[string, string]> = [
+      ["dashboard/route.ts", "GET"],
+      ["mangas/route.ts", "GET"],
+      ["mangas/[id]/route.ts", "GET"],
+      ["mangas/[id]/chapters/route.ts", "GET"],
+      ["chapters/[id]/route.ts", "GET"],
+      ["chapters/[id]/reader/route.ts", "GET"],
+      ["history/route.ts", "GET"],
+      ["genres/route.ts", "GET"],
+    ];
+    for (const [file, method] of viewerRoutes) {
+      const block = handlerSlice(route(file), method);
+      expect(block.length).toBeGreaterThan(0);
+      expect(block).toContain("await requireUser(");
+      expect(block).not.toContain("requireAdmin");
     }
   });
 });

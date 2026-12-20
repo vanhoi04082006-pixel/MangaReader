@@ -7,6 +7,14 @@ import { isAdminUser } from "@/lib/env";
 import { supabase } from "@/lib/supabase";
 
 export async function ensureProfile(user: { id: string; email: string }) {
+  // Khong co email (mot so service chi biet userId): chi dam bao dong da ton tai.
+  // KHONG upsert email rong — se pha unique constraint profiles.email khi co
+  // nhieu tai khoan (loi "duplicate key profiles_email_key" da gap).
+  if (!user.email?.trim()) {
+    const existing = await getProfile(user.id);
+    if (existing) return existing;
+    throw new Error("ensureProfile failed: thieu email de tao profile moi");
+  }
   // Upsert: neu da ton tai thi update email, neu chua thi tao moi
   const { data, error } = await supabase
     .from("profiles")

@@ -2,7 +2,7 @@
 // khi bang rong — cu re-seed moi request nen khong xoa duoc genre)
 // POST /api/genres — tao the loai moi
 import { NextRequest, NextResponse } from "next/server";
-import { ok, parseBody, requireAdmin, requireAdminMutation, withErrorHandling } from "@/lib/api";
+import { ok, parseBody, requireUser, requireAdminMutation, withErrorHandling } from "@/lib/api";
 import { genreCreateSchema } from "@/schemas";
 import { listGenres, seedDefaultGenresIfEmpty, ensureGenres } from "@/services/genre-service";
 
@@ -10,7 +10,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export const GET = withErrorHandling(async (req: NextRequest) => {
-  await requireAdmin(req);
+  await requireUser(req);
   await seedDefaultGenresIfEmpty();
   const genres = await listGenres();
   return ok({ genres });
