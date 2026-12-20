@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { navigate, updateRouteQuery, useHashRoute } from "@/lib/client/hash-router";
 import { ProductSwitcher } from "@/components/layout/product-switcher";
+import { NotificationsBell } from "@/features/community/notifications-bell";
 import { useAuthStore } from "@/store/auth-store";
 import { cn } from "@/lib/utils";
 
@@ -291,6 +292,7 @@ export function ReaderAppShell({ children }: { children: React.ReactNode }) {
             <GlobalSearch />
             <div className="ml-auto flex shrink-0 items-center gap-1">
               <ProductSwitcher active="manga" className="md:hidden" />
+              <NotificationsBell />
               <ThemeToggle />
             </div>
           </div>

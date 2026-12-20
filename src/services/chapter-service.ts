@@ -6,6 +6,7 @@
 
 import { supabase } from "@/lib/supabase";
 import { ApiError } from "@/lib/api";
+import { notifyFollowers } from "@/services/community-service";
 import {
   confirmFinalizedObjects,
   headForKey,
@@ -126,7 +127,7 @@ export async function listChapters(
 }
 
 export async function createChapter(mangaId: string, input: ChapterCreateInput) {
-  const { data: manga } = await supabase.from("mangas").select("id").eq("id", mangaId).maybeSingle();
+  const { data: manga } = await supabase.from("mangas").select("id, title").eq("id", mangaId).maybeSingle();
   if (!manga) throw new ApiError("Không tìm thấy truyện.", 404, "not_found");
 
   const { data: duplicate } = await supabase
@@ -151,6 +152,11 @@ export async function createChapter(mangaId: string, input: ChapterCreateInput) 
     .select()
     .single();
   if (error) throw new ApiError(`Tạo chương thất bại: ${error.message}`, 500);
+  await notifyFollowers("manga", mangaId, {
+    type: "new_chapter",
+    title: `Chương mới: ${(manga as any).title} - Chương ${input.chapterNumber}`,
+    link: `/manga/${mangaId}`,
+  });
   return data;
 }
 

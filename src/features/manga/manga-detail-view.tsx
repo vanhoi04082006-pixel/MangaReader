@@ -23,6 +23,7 @@ import { ProgressBar } from "@/components/common/progress-bar";
 import { CoverImage } from "@/components/manga/cover-image";
 import { RatingStars } from "@/features/community/rating-stars";
 import { CommentsSection } from "@/features/community/comments-section";
+import { FollowButton } from "@/features/community/follow-button";
 import { STATUS_LABELS } from "@/components/manga/manga-card";
 import {
   useManga,
@@ -289,6 +290,7 @@ export function MangaDetailView({ mangaId }: { mangaId: string }) {
                   {manga.isFavorite ? "Đã yêu thích" : "Yêu thích"}
                 </span>
               </Button>
+              <FollowButton targetType="manga" targetId={mangaId} />
             </div>
 
             {/* Tiến độ đang đọc */}

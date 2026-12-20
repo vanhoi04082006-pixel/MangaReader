@@ -15,6 +15,7 @@ import { toastMutationError } from "@/hooks/queries";
 import { EpisodeCard } from "@/features/cinema/cinema-shared";
 import { RatingStars } from "@/features/community/rating-stars";
 import { CommentsSection } from "@/features/community/comments-section";
+import { FollowButton } from "@/features/community/follow-button";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
 
@@ -133,6 +134,7 @@ export function CinemaDetail({ seriesId }: { seriesId: string }) {
                 <Heart className={`h-4 w-4 ${isFav ? "fill-primary text-primary" : ""}`} aria-hidden />
                 {isFav ? "Đã yêu thích" : "Yêu thích"}
               </Button>
+              <FollowButton targetType="video_series" targetId={seriesId} />
             </div>
             <RatingStars targetType="video_series" targetId={seriesId} className="mt-3" />
           </div>

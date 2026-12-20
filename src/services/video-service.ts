@@ -6,6 +6,7 @@
 
 import { supabase } from "@/lib/supabase";
 import { ApiError } from "@/lib/api";
+import { notifyFollowers } from "@/services/community-service";
 import {
   confirmFinalizedObjects,
   headForKey,
@@ -354,7 +355,7 @@ export async function deleteVideoGenre(id: string) {
 // ---------------- Episodes ---------------------------------------
 
 export async function createEpisode(seriesId: string, input: VideoEpisodeCreateInput) {
-  const { data: series } = await supabase.from("video_series").select("id").eq("id", seriesId).maybeSingle();
+  const { data: series } = await supabase.from("video_series").select("id, title").eq("id", seriesId).maybeSingle();
   if (!series) throw new ApiError("Không tìm thấy bộ phim.", 404, "not_found");
   const epNum = input.episodeNumber.trim();
   const { data: dup } = await supabase
@@ -380,6 +381,13 @@ export async function createEpisode(seriesId: string, input: VideoEpisodeCreateI
     .select()
     .single();
   if (error) throw new ApiError(`Tạo tập phim thất bại: ${error.message}`, 500);
+  if (row.is_published) {
+    await notifyFollowers("video_series", seriesId, {
+      type: "new_episode",
+      title: `Tập mới: ${(series as any).title} - Tập ${epNum}`,
+      link: `/cinema/series/${seriesId}`,
+    });
+  }
   return row;
 }
 
@@ -823,12 +831,20 @@ export async function markItemUploaded(
       .single();
     if (srcErr) throw new ApiError(`Đăng ký nguồn phát trực tiếp thất bại: ${srcErr.message}`, 500);
     // Tu dong xuat ban tap khi bo phim da xuat ban — tranh loi 404 "Tap chua duoc xuat ban" luc phat
-    const { data: seriesRow } = await supabase.from("video_series").select("is_published").eq("id", ep.series_id).maybeSingle();
+    const { data: seriesRow } = await supabase.from("video_series").select("is_published, title").eq("id", ep.series_id).maybeSingle();
+    const isPublished = Boolean((seriesRow as { is_published?: boolean } | null)?.is_published);
     await supabase.from("video_episodes").update({
       processing_status: "READY",
-      is_published: Boolean((seriesRow as { is_published?: boolean } | null)?.is_published),
+      is_published: isPublished,
       updated_at: new Date().toISOString(),
     }).eq("id", ep.id);
+    if (isPublished) {
+      await notifyFollowers("video_series", ep.series_id, {
+        type: "new_episode",
+        title: `Tập mới: ${(seriesRow as any)?.title ?? "Phim"} - Tập ${item.episode_number}`,
+        link: `/cinema/series/${ep.series_id}`,
+      });
+    }
     await supabase.from("video_import_items").update({
       staging_object_key: input.stagingObjectKey,
       thumbnail_object_key: input.thumbnailObjectKey ?? null,
