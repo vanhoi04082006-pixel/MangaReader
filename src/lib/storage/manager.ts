@@ -164,8 +164,13 @@ function getLedger(providers: ResolvedProvider[]): InMemoryReservationLedger {
 export function toCapacity(p: ResolvedProvider, usage: ProviderUsage | null): ProviderCapacity {
   // DB mode: reserved_bytes tren row la so da reserve qua RPC (ground truth cho phan dang cho).
   // Env mode: usage.freshPendingBytes tinh tu storage_objects.
+  // DB mode: reserved RPC + row PENDING con tuoi (upload dang bay). Presign
+  // giai phong reservation ngay sau khi co row PENDING, nen phai cong phan nay
+  // de khong mo cua cho upload dong thoi vuot nguong.
   const reserved =
-    p.source === "db" ? p.reservedBytes : usage?.freshPendingBytes ?? p.reservedBytes;
+    p.source === "db"
+      ? p.reservedBytes + (usage?.freshPendingBytes ?? 0)
+      : usage?.freshPendingBytes ?? p.reservedBytes;
   return {
     id: p.id,
     code: p.code,
