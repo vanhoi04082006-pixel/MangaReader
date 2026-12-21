@@ -433,9 +433,11 @@ export async function applyDeletedObjectsCounters(
   invalidateUsageCache();
   if (!status.dbMode) return;
   const providers = await listProviders();
+  // Cung ly do nhu confirmFinalizedObjects: xac dinh provider that theo key.
+  const dbIds = await lookupProviderIdsByKeys(objects.filter((o) => !o.storageProviderId).map((o) => o.key));
   const deltas = new Map<string, { used: number; reserved: number }>();
   for (const o of objects) {
-    const p = resolveProviderForKey(providers, o.key, o.storageProviderId ?? null);
+    const p = resolveProviderForKey(providers, o.key, o.storageProviderId ?? dbIds.get(o.key) ?? null);
     if (!p || p.source !== "db") continue;
     const cur = deltas.get(p.id) ?? { used: 0, reserved: 0 };
     if (o.status === "CONFIRMED") cur.used -= o.fileSize;
@@ -460,9 +462,14 @@ export async function confirmFinalizedObjects(
   if (objects.length === 0) return;
   const status = await getDbModeStatus();
   const providers = await listProviders();
+  // DB mode: key khong mang tien to provider -> tra provider THAT tu storage_objects
+  // (truoc day thieu buoc nay nen used_bytes bi cong nham vao kho mac dinh).
+  const dbIds = status.dbMode
+    ? await lookupProviderIdsByKeys(objects.filter((o) => !o.storageProviderId).map((o) => o.key))
+    : new Map<string, string>();
   const byProvider = new Map<string, number>();
   for (const o of objects) {
-    const p = resolveProviderForKey(providers, o.key, o.storageProviderId ?? null);
+    const p = resolveProviderForKey(providers, o.key, o.storageProviderId ?? dbIds.get(o.key) ?? null);
     if (!p) continue;
     if (p.source !== "db") getLedger(providers).confirm(p.id, o.fileSize);
     byProvider.set(p.id, (byProvider.get(p.id) ?? 0) + o.fileSize);
