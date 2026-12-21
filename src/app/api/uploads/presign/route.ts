@@ -149,6 +149,10 @@ export const POST = withErrorHandling(async (req: NextRequest) => {
       contentLength: input.fileSize,
       expiresIn: 15 * 60,
     });
+    // Reservation chi can cho toi khi co row storage_objects PENDING: usage
+    // sau do tinh phan PENDING con tuoi, nen giai phong ngay de khong ro ri
+    // reserved_bytes (truoc day moi upload deu ro ri vinh vien).
+    await slot.release().catch(() => undefined);
     return ok({
       objectKey,
       uploadUrl,
