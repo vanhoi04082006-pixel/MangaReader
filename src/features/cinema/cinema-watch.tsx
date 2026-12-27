@@ -231,8 +231,11 @@ export function CinemaWatch({ seriesId, episodeId }: { seriesId: string; episode
         <ChevronLeft className="h-4 w-4" aria-hidden /> Về chi tiết phim
       </button>
 
-      <div className="grid gap-5 xl:grid-cols-[1fr_320px]">
-        <div>
+      {/* min-w-0: item cua grid mac dinh co min-width:auto -> hang nut dieu khien
+          (khong xuong dong) day cot rong hon man hinh (390 -> 435px), lam cat nut
+          toan man hinh / "Tu dong tap tiep" / "Dang xem" tren dien thoai. */}
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="min-w-0">
           <div
             ref={wrapRef}
             className={cn(
@@ -455,7 +458,7 @@ export function CinemaWatch({ seriesId, episodeId }: { seriesId: string; episode
         </div>
 
         {/* Danh sach tap */}
-        <aside className="min-h-0" aria-label="Danh sách tập">
+        <aside className="min-h-0 min-w-0" aria-label="Danh sách tập">
           <h2 className="mb-3 text-base font-bold tracking-tight">Danh sách tập</h2>
           <div className="max-h-[480px] space-y-2 overflow-y-auto pr-1 xl:max-h-[calc(100vh-240px)]">
             {episodes.map((e) => {
@@ -478,11 +481,21 @@ export function CinemaWatch({ seriesId, episodeId }: { seriesId: string; episode
                     )}
                   </span>
                   <span className="min-w-0 flex-1">
+                    {/* Dong 1: "<Ten bo> - Tap N"; dong 2: ten rieng (neu co) + thoi luong — gon tren mobile */}
                     <span className="block truncate text-sm font-semibold">
                       {e.seasonNumber > 1 ? `S${e.seasonNumber} · ` : ""}
-                      {episodeLabel(e.episodeNumber, e.title, e.seriesTitle)}
+                      {e.seriesTitle?.trim() ? `${e.seriesTitle.trim()} - Tập ${e.episodeNumber}` : `Tập ${e.episodeNumber}`}
                     </span>
-                    <span className="block text-xs tabular-nums text-muted-foreground">{formatDuration(e.durationSec)}</span>
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {e.title?.trim() && e.title.trim().toLowerCase() !== `tập ${e.episodeNumber}` ? (
+                        <>
+                          {e.title.trim()}
+                          {e.durationSec ? ` · ${formatDuration(e.durationSec)}` : ""}
+                        </>
+                      ) : (
+                        e.durationSec ? formatDuration(e.durationSec) : ""
+                      )}
+                    </span>
                   </span>
                   {isCurrent && <span className="shrink-0 text-xs font-bold text-primary">Đang xem</span>}
                 </a>
