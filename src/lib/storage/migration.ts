@@ -460,6 +460,13 @@ export async function runMigrationBatch(
           .update(upd)
           .eq("object_key", newKey);
         if (error) throw new Error(`Cap nhat metadata that bai: ${error.message}`);
+        // Dong bo provider tren bang nguon phat (DB mode giu nguyen key): neu khong,
+        // playback se presign theo kho cu da xoa -> 404 (loi da gap voi Sister Breeder).
+        const { error: vsErr } = await supabase
+          .from("video_sources")
+          .update({ storage_provider_id: destProvider.id })
+          .eq("object_key", newKey);
+        if (vsErr) console.warn(`[migration] cap nhat video_sources that bai cho ${newKey}: ${vsErr.message}`);
         // Dieu chinh counters DB theo dung luong vua chuyen (nguon tru, dich cong)
         await adjustUsedByKey(newKey, destProvider.id, c.size);
         if (op.sourceProviderId) {

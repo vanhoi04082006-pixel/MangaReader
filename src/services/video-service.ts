@@ -668,7 +668,13 @@ export async function getPlayback(episodeId: string, userId: string) {
   const primary = (sources ?? [])[0];
   if (!primary) throw new ApiError("Tập chưa có nguồn phát sẵn sàng.", 404, "no_source");
 
-  const [url] = await presignGetManyForKeys([{ key: primary.object_key, providerId: primary.storage_provider_id ?? null }]);
+  // Luu y: video_sources.storage_provider_id co the lag sau khi object duoc chuyen kho
+  // (migration chi cap nhat storage_objects). Mac dinh tra provider TU storage_objects
+  // (nguon su that) — chi dung gia tri tren video_sources khi khong co row object.
+  let [url] = await presignGetManyForKeys([{ key: primary.object_key, providerId: null }]);
+  if (!url && primary.storage_provider_id) {
+    [url] = await presignGetManyForKeys([{ key: primary.object_key, providerId: primary.storage_provider_id }]);
+  }
 
   const siblings = siblingsRes.data;
   const idx = (siblings ?? []).findIndex((s: any) => s.id === episodeId);
