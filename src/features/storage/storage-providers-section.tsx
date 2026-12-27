@@ -729,15 +729,15 @@ export function StorageProvidersSection({
   return (
     <section aria-label="Quản lý kho lưu trữ" className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+        <div className="min-w-0 flex-1 basis-full sm:basis-auto">
           <h2 className="text-lg font-bold">Kho lưu trữ (Multi-Storage)</h2>
           <p className="mt-0.5 text-sm text-muted-foreground">
             Nhiều kho R2/B2/S3 — upload mới tự động đổ vào kho ưu tiên còn trống, đầy thì chuyển kho kế tiếp.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:ml-auto">
           <Select value={data?.strategy ?? "priority-fill"} onValueChange={(v) => void changeStrategy(v)}>
-            <SelectTrigger className="w-52" aria-label="Chiến lược phân phối">
+            <SelectTrigger className="w-full sm:w-52" aria-label="Chiến lược phân phối">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -786,7 +786,8 @@ export function StorageProvidersSection({
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+          {/* Mobile: 1 cot de nhan de doc (the 2 cot ep chu xuong 4 dong) */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
             <StatCard
               icon={HardDrive}
               label="Tổng kho lưu trữ"
@@ -836,7 +837,7 @@ export function StorageProvidersSection({
               compact
             />
           ) : (
-            <div className="grid gap-4 xl:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
               {data.providers.map((p) => {
                 const meta = STATUS_META[p.status];
                 const StatusIcon = meta.icon;
@@ -854,7 +855,7 @@ export function StorageProvidersSection({
                         : "bg-primary";
                 const isBusy = busy?.endsWith(`:${p.id}`) ?? false;
                 return (
-                  <article key={p.id} className="rounded-xl border bg-card p-4" aria-label={p.name}>
+                  <article key={p.id} className="min-w-0 rounded-xl border bg-card p-4" aria-label={p.name}>
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex min-w-0 items-center gap-3">
                         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
@@ -876,7 +877,7 @@ export function StorageProvidersSection({
                     </div>
 
                     <div className="mt-3">
-                      <div className="flex items-baseline justify-between text-xs">
+                      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-xs">
                         <span className="text-muted-foreground">
                           Đã dùng <span className="font-mono font-semibold text-foreground">{formatBytes(p.usedBytes)}</span>
                           {p.reservedBytes > 0 && (

@@ -66,7 +66,52 @@ export function AdminCinemaList() {
       ) : (list.data?.items ?? []).length === 0 ? (
         <EmptyState icon={Clapperboard} title="Chưa có bộ phim nào" description="Thêm bộ phim đầu tiên, rồi nhập hàng loạt các tập bằng Bulk Importer." action={<Button size="sm" onClick={() => { location.hash = "#/admin/cinema/new"; }}>Thêm phim</Button>} />
       ) : (
-        <div className="overflow-x-auto rounded-xl border bg-card">
+        <>
+          {/* Mobile: the thay cho bang (bang min-w 720px khong dung duoc tren dien thoai) */}
+          <ul className="space-y-2 md:hidden">
+            {(list.data?.items ?? []).map((s) => (
+              <li key={s.id} className="flex gap-3 rounded-xl border bg-card p-3">
+                <span className="h-20 w-14 shrink-0 overflow-hidden rounded-lg border bg-muted">
+                  {s.coverUrl ? <img src={s.coverUrl} alt="" className="h-full w-full object-cover" /> : null}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="min-w-0 break-words text-sm font-semibold leading-snug">{s.title}</p>
+                    <button
+                      type="button"
+                      className="shrink-0 rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+                      aria-label={s.isPublished ? "Ẩn bộ phim" : "Xuất bản bộ phim"}
+                      onClick={() => void togglePublish(s.id, !s.isPublished)}
+                    >
+                      {s.isPublished ? <EyeOff className="h-4 w-4" aria-hidden /> : <Eye className="h-4 w-4" aria-hidden />}
+                    </button>
+                  </div>
+                  <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{s.genres.join(", ") || "Chưa có thể loại"}</p>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
+                    <Badge variant={s.isPublished ? "default" : "secondary"}>{s.isPublished ? "Đã xuất bản" : "Bản nháp"}</Badge>
+                    <span className="tabular-nums text-muted-foreground">{s.episodeCount} tập</span>
+                    <span className="text-muted-foreground">· {formatDateTime(s.updatedAt)}</span>
+                  </div>
+                  <div className="mt-2 flex gap-1.5">
+                    <Button variant="outline" size="sm" className="gap-1.5" onClick={() => { location.hash = `#/admin/cinema/${s.id}`; }}>
+                      <Pencil className="h-3.5 w-3.5" aria-hidden /> Quản lý
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="gap-1.5 text-destructive hover:text-destructive"
+                      onClick={() => setDeleteTarget({ id: s.id, title: s.title })}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden /> Xóa
+                    </Button>
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+
+          {/* Desktop: bang day du */}
+          <div className="hidden overflow-x-auto rounded-xl border bg-card md:block">
           <table className="w-full min-w-[720px] text-sm">
             <thead>
               <tr className="border-b bg-muted/50 text-left text-xs text-muted-foreground">
@@ -125,7 +170,8 @@ export function AdminCinemaList() {
               ))}
             </tbody>
           </table>
-        </div>
+          </div>
+        </>
       )}
 
       {(list.data?.totalPages ?? 1) > 1 && (
