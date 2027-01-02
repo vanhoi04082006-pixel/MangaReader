@@ -111,9 +111,11 @@ async function mintToken() {
 }
 
 async function main() {
-  const rootName = readdirSync(PARENT, { withFileTypes: true }).find((d) => d.isDirectory() && d.name.startsWith("truy"))?.name;
-  if (!rootName) throw new Error("Khong tim thay thu muc truyen");
-  const ROOT = join(PARENT, rootName);
+  const ROOT = process.argv[2] ?? (() => {
+    const rootName = readdirSync(PARENT, { withFileTypes: true }).find((d) => d.isDirectory() && d.name.startsWith("truy"))?.name;
+    if (!rootName) throw new Error("Khong tim thay thu muc truyen");
+    return join(PARENT, rootName);
+  })();
   console.log("ROOT:", ROOT);
 
   const token = await mintToken();
